@@ -98,6 +98,11 @@ def get_search_index():
     return vectorizer, vectorizer.fit_transform(corpus)
 
 
+@st.cache_data(show_spinner=False, max_entries=500)
+def search_names(query):
+    return get_dupe_finder().search(query, limit=8)
+
+
 @st.cache_data(show_spinner=False)
 def dupes_for(idx):
     # Score generously, then filter in the page; one pass is ~2s.
@@ -318,7 +323,7 @@ def page_alternatives():
     st.pills("Examples", list(DUPE_EXAMPLES), key="dupe_pick", on_change=use_example)
     c1, c2 = st.columns([1, 1])
     query = c1.text_input("Perfume name", key="dupe_q")
-    candidates = finder.search(query, limit=8) if query.strip() else []
+    candidates = search_names(query) if query.strip() else []
     if not candidates:
         st.info("Type a perfume name, optionally with the house.")
         return

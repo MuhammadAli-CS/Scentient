@@ -1,9 +1,11 @@
-import pandas as pd
-import numpy as np
 import logging
+import re
+
+import numpy as np
+import pandas as pd
 from collections import Counter
 try:
-    from rapidfuzz import process, fuzz
+    from rapidfuzz import fuzz, process
     RAPIDFUZZ_AVAILABLE = True
 except ImportError:
     RAPIDFUZZ_AVAILABLE = False
@@ -29,6 +31,20 @@ SYNONYMS = {
 NON_PERFUME_WORDS = ("hair mist", "body mist", "body lotion", "shower gel", "deodorant",
                      "body cream", "after shave", "aftershave", "soap", "candle", "body spray",
                      "hair perfume", "body oil", "bath")
+
+# Shorthand people type for houses and famous perfumes, expanded before matching.
+ALIASES = {
+    "ysl": "yves saint laurent", "mfk": "maison francis kurkdjian", "pdm": "parfums de marly",
+    "tf": "tom ford", "ch": "carolina herrera", "jpg": "jean paul gaultier", "cdg": "comme des garcons",
+    "d&g": "dolce gabbana", "dg": "dolce gabbana", "ga": "giorgio armani", "armani": "giorgio armani",
+    "br540": "baccarat rouge 540", "br": "baccarat rouge", "cdnim": "club de nuit intense man",
+    "adg": "acqua di gio", "bdc": "bleu de chanel", "lnde": "la nuit de l homme",
+    "no5": "no 5", "n5": "no 5", "jadore": "j adore", "lhomme": "l homme",
+}
+# Multi-word shorthand, replaced on the whole query before splitting into words.
+PHRASE_ALIASES = {"one million": "1 million", "number 5": "no 5", "no. 5": "no 5"}
+
+TOKEN_RE = re.compile(r"[a-z0-9]+")
 
 DUPE_BRANDS = ["lattafa", "armaf", "afnan", "fragrance world", "maison alhambra", "zara", "paris corner"]
 
@@ -91,33 +107,83 @@ class DupeFinder:
         )
         self._is_variant = self.df['SearchKey'].apply(lambda k: any(w in k for w in NON_PERFUME_WORDS))
 
-    def search(self, query, limit=8):
-        """Rank catalogue entries for a free-text name.
+    def _build_name_index(self):
+        """Tokenize every brand and perfume name once, over a shared vocabulary."""
+        vocab = {}
 
-        Fuzzy score decides first. Ties (common with token_set_ratio, which scores
-        "baccarat rouge 540" and "baccarat rouge 540 scented hair mist" equally)
-        are broken by preferring real perfumes over hair mists and lotions, then by
-        how many people have rated the entry.
+        def ids(text):
+            return np.array([vocab.setdefault(t, len(vocab)) for t in TOKEN_RE.findall(str(text).lower())], dtype=np.int32)
+
+        self._brand_tok = [ids(b) for b in self.df['Brand']]
+        self._perf_tok = [ids(p) for p in self.df['Perfume']]
+        self._all_tok = [np.concatenate([b, p]) for b, p in zip(self._brand_tok, self._perf_tok)]
+        self._vocab = list(vocab)
+        counts = self.df['Rating Count'].to_numpy(dtype=float)
+        # Up to 4 points for popularity, so among near-equal matches the well-known perfume wins.
+        self._pop_bonus = 4 * np.log1p(counts) / np.log1p(counts.max())
+
+    @staticmethod
+    def _query_tokens(query):
+        text = str(query).lower().replace("-", " ").replace("'", " ").replace("’", " ")
+        for phrase, repl in PHRASE_ALIASES.items():
+            text = text.replace(phrase, repl)
+        words = []
+        for w in text.split():
+            words.extend(ALIASES.get(w, w).split())
+        return [t for w in words for t in TOKEN_RE.findall(w)]
+
+    def search(self, query, limit=8):
+        """Rank catalogue entries for a free-text name, tolerating typos and shorthand.
+
+        Each typed word is fuzzy-matched to the closest word in the entry's brand or
+        name, and the entry's own name words must be covered by what was typed.
+        So "dior savage" finds Sauvage (savage ~ sauvage), not "Dior" by Dior, which
+        only matches one of the two words. Hair mists and lotions are demoted, and a
+        small popularity bonus breaks near-ties.
         """
         if not RAPIDFUZZ_AVAILABLE:
             raise ImportError("rapidfuzz is required for dupe finding. Install it with: pip install rapidfuzz")
-        query_norm = str(query).lower().replace("-", " ").strip()
-        if not query_norm:
+        q = self._query_tokens(query)
+        if not q:
             return []
-        keys = self.df['SearchKey'].tolist()
-        candidates = process.extract(query_norm, keys, limit=max(limit * 5, 40), scorer=fuzz.token_set_ratio)
-        ranked = []
-        for _, score, idx in candidates:
-            # Small bonus for a closer full-string match, so "aventus" beats "aventus for her".
-            tiebreak = fuzz.ratio(query_norm, keys[idx]) / 100
-            ranked.append((score, not self._is_variant.iat[idx], tiebreak,
-                           self.df['Rating Count'].iat[idx], idx))
-        ranked.sort(reverse=True)
-        return [(r[4], r[0]) for r in ranked[:limit]]
+        if not hasattr(self, '_vocab'):
+            self._build_name_index()
+
+        # sim[i, v]: similarity of query word i to vocabulary word v (0-100).
+        sim = process.cdist(q, self._vocab, scorer=fuzz.ratio, dtype=np.float32)
+        for i, t in enumerate(q):
+            if len(t) >= 4:  # a typed prefix of a longer word ("bacc" -> "baccarat") counts as close
+                prefixed = [v for v, w in enumerate(self._vocab) if w.startswith(t)]
+                sim[i, prefixed] = np.maximum(sim[i, prefixed], 90)
+        best_for_vocab = sim.max(axis=0)
+
+        n = len(self.df)
+        q_cov = np.zeros(n, dtype=np.float32)
+        p_cov = np.zeros(n, dtype=np.float32)
+        for r in range(n):
+            toks = self._all_tok[r]
+            if len(toks):
+                q_cov[r] = sim[:, toks].max(axis=1).mean()
+            pt = self._perf_tok[r]
+            if len(pt):
+                p_cov[r] = best_for_vocab[pt].mean()
+
+        score = 0.7 * q_cov + 0.3 * p_cov + self._pop_bonus
+        wants_variant = any(w in " ".join(q) for w in ("mist", "lotion", "gel", "deodorant", "soap", "candle", "oil"))
+        if not wants_variant:
+            score = score - 8 * self._is_variant.to_numpy()
+
+        top = np.argpartition(-score, min(limit, n - 1))[:limit]
+        top = top[np.argsort(-score[top])]
+        return [(int(i), float(min(100.0, 0.7 * q_cov[i] + 0.3 * p_cov[i]))) for i in top]
 
     def describe(self, idx):
         row = self.df.iloc[idx]
-        return f"{str(row['Perfume']).replace('-', ' ').title()} by {str(row['Brand']).replace('-', ' ').title()}"
+        name = f"{str(row['Perfume']).replace('-', ' ').title()} by {str(row['Brand']).replace('-', ' ').title()}"
+        year = pd.to_numeric(row.get('Year'), errors='coerce')
+        extra = [str(int(year))] if pd.notna(year) else []
+        extra.append(str(row['Gender']).lower())
+        return f"{name} ({', '.join(extra)})"
 
     def _calculate_cross_layer_sim(self, notes_a, notes_b):
         """
