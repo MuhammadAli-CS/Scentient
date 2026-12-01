@@ -4,6 +4,7 @@
 
 --check exits non-zero if the committed file is out of date (used in CI).
 """
+
 import json
 import sys
 from pathlib import Path
