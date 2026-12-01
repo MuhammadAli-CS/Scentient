@@ -14,7 +14,7 @@ from scentient_api.main import create_app as create_real_app  # noqa: E402
 
 def create_app():  # type: ignore[no-untyped-def]
     from dupe_finder import DupeFinder
-    from tests.test_dupe_finder import reference_find_dupes
+    from tests.reference_scorer import reference_find_dupes
 
     def find_dupes(self, query=None, top_n=10, note_weight=0.75, accord_weight=0.25, base_idx=None):  # noqa: ANN001
         return reference_find_dupes(self, base_idx, top_n)

@@ -1,0 +1,28 @@
+{
+    "uptime_s": 241.4,
+    "requests_total": 95607,
+    "responses_by_class": {
+        "2xx": 95607
+    },
+    "error_rate_5xx": 0.0,
+    "caches": {
+        "search": {
+            "enabled": true,
+            "size": 40,
+            "hits": 40619,
+            "misses": 45
+        },
+        "alternatives": {
+            "enabled": true,
+            "size": 200,
+            "hits": 31562,
+            "misses": 214
+        },
+        "predict": {
+            "enabled": true,
+            "size": 20,
+            "hits": 23094,
+            "misses": 51
+        }
+    }
+}

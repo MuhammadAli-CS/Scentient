@@ -18,7 +18,7 @@ logging.disable(logging.INFO)
 
 from dupe_finder import DupeFinder  # noqa: E402
 
-from tests.test_dupe_finder import reference_find_dupes  # noqa: E402
+from tests.reference_scorer import reference_find_dupes  # noqa: E402
 
 NAMES = [
     "aventus",

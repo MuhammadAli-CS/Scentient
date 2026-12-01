@@ -30,7 +30,7 @@ Parameters:
   Workers:
     Type: String
     Default: "2"
-    Description: uvicorn worker processes per task (each holds the catalogue and model, about 380 MB)
+    Description: uvicorn worker processes per task (2 workers measured at about 1.2 GB in total)
   GitHubOrg:
     Type: String
     Default: MuhammadAli-CS
