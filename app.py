@@ -1,7 +1,6 @@
 import base64
 import html
 import json
-import urllib.parse
 import os
 import sys
 
@@ -13,9 +12,9 @@ import streamlit as st
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-from dupe_finder import DUPE_BRANDS, DupeFinder, is_clone_house  # noqa: E402
-from paths import (BRAND_PRICES_CSV, IMPORTANCE_CSV, METRICS_JSON, ODOR_CSV,  # noqa: E402
-                   PERFUMES_CSV)
+from dupe_finder import DUPE_BRANDS, DupeFinder  # noqa: E402
+from paths import (IMPORTANCE_CSV, LABELS_CSV, METRICS_JSON,  # noqa: E402
+                   PERFUMES_CSV, SMILES_CSV)
 
 # RDKit draws structures; Mordred computes the descriptors the classifier needs.
 # Either can be missing on a minimal install, so each feature degrades on its own.
@@ -64,10 +63,6 @@ st.html(f"""
   .mol {{ display: flex; justify-content: center; border: 1px solid {RULE}; border-radius: 4px; background: #fff; padding: 8px; }}
   .verdict {{ font-family: 'Newsreader', serif; font-size: 2.6rem; line-height: 1; margin: 2px 0 6px; color: {ACCENT}; }}
   .small {{ color: {MUTED}; font-size: 0.85rem; }}
-  .pf-price {{ display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; font-size: 0.84rem; color: {MUTED}; margin: -4px 0 10px; }}
-  .pf-price b {{ color: {INK}; font-weight: 500; font-family: 'IBM Plex Mono', monospace; }}
-  .pf-price a {{ color: {ACCENT}; }}
-  .save {{ color: #2f6b3a; font-weight: 500; }}
 </style>
 """)
 
@@ -76,9 +71,7 @@ st.html(f"""
 
 @st.cache_data(show_spinner=False)
 def load_perfumes():
-    df = pd.read_csv(PERFUMES_CSV, sep=";", low_memory=False)
-    prices = pd.read_csv(BRAND_PRICES_CSV)
-    df = df.merge(prices, on="Brand", how="left")
+    df = pd.read_csv(PERFUMES_CSV, sep=";")
     df["Rating Value"] = pd.to_numeric(df["Rating Value"].astype(str).str.replace(",", "."), errors="coerce").fillna(0.0)
     df["Rating Count"] = pd.to_numeric(df["Rating Count"].astype(str).str.replace(",", ""), errors="coerce").fillna(0).astype(int)
     df["Year"] = pd.to_numeric(df["Year"], errors="coerce")
@@ -148,7 +141,7 @@ def notes_html(notes, shared=None, limit=6):
     return ", ".join(out) + more
 
 
-def perfume_card(row, right_html, shared=None, compare_price=None):
+def perfume_card(row, right_html, shared=None):
     year = f" · {int(row['Year'])}" if pd.notna(row.get("Year")) else ""
     accords = [a for a in (row.get(f"mainaccord{i}") for i in range(1, 6)) if isinstance(a, str)]
     accord_html = "".join(f"<span>{html.escape(a)}</span>" for a in accords)
@@ -159,7 +152,6 @@ def perfume_card(row, right_html, shared=None, compare_price=None):
         {right_html}
       </div>
       <div class="pf-meta">{html.escape(nice(row['Brand']))}{year} · {html.escape(str(row['Gender']).title())}</div>
-      {price_html(row, compare_price)}
       <dl class="pf-notes">
         <dt>Top</dt><dd>{notes_html(split_notes(row['Top']), shared)}</dd>
         <dt>Heart</dt><dd>{notes_html(split_notes(row['Middle']), shared)}</dd>
@@ -169,36 +161,22 @@ def perfume_card(row, right_html, shared=None, compare_price=None):
     </div>"""
 
 
-def price_html(row, compare_to=None):
-    """Brand-level price estimate plus a live shopping search for real prices."""
-    query = urllib.parse.quote_plus(f"{nice(row['Brand'])} {nice(row['Perfume'])} perfume")
-    link = f"<a href='https://www.google.com/search?tbm=shop&q={query}' target='_blank'>Check prices</a>"
-    usd = row.get("usd_per_100ml")
-    if pd.isna(usd):
-        return f"<div class='pf-price'><span>Price not estimated</span>{link}</div>"
-    parts = [f"<span>~<b>${usd:,.0f}</b> per 100 ml · {html.escape(str(row['tier']))}</span>"]
-    if compare_to is not None and pd.notna(compare_to) and usd < compare_to:
-        parts.append(f"<span class='save'>about ${compare_to - usd:,.0f} less</span>")
-    parts.append(link)
-    return f"<div class='pf-price'>{''.join(parts)}</div>"
-
-
 def rating_html(row):
     return (f"<div class='pf-score'><b>{row['Rating Value']:.2f}</b> / 5 · "
             f"{int(row['Rating Count']):,} ratings</div>")
 
 
-def render_grid(rows, right_fn, shared=None, compare_price=None):
+def render_grid(rows, right_fn, shared=None):
     cols = st.columns(2, gap="large")
     for i, (_, row) in enumerate(rows.iterrows()):
-        cols[i % 2].html(perfume_card(row, right_fn(row), shared, compare_price))
+        cols[i % 2].html(perfume_card(row, right_fn(row), shared))
 
 
 def bar_chart(df, x, y, x_title, height, fmt=".2f", domain=None):
     scale = alt.Scale(domain=domain) if domain else alt.Undefined
     return (
         alt.Chart(df)
-        .mark_bar(color=ACCENT, height={"band": 0.7}, clip=True)
+        .mark_bar(color=ACCENT, height={"band": 0.7})
         .encode(
             x=alt.X(f"{x}:Q", title=x_title, scale=scale),
             y=alt.Y(f"{y}:N", sort="-x", title=None, axis=alt.Axis(labelOverlap=False)),
@@ -220,9 +198,6 @@ def page_header(title, lede):
 
 # ----------------------------------------------------------------- pages
 
-PRICE_TIERS = ["Budget", "Mid-range", "Designer", "Niche", "Luxury niche"]
-
-
 def page_browse():
     df = load_perfumes()
     page_header(
@@ -237,19 +212,15 @@ def page_browse():
     gender = c3.selectbox("For", ["Anyone", "Women", "Men", "Unisex"])
     sort = c4.selectbox("Sort by", ["Most rated", "Highest rated", "Newest"])
 
-    c5, c6, c7 = st.columns([1.2, 1.2, 2])
+    c5, c6, _ = st.columns([1.2, 1.2, 2])
     min_rating = c5.slider("Minimum rating", 0.0, 5.0, 3.5, 0.1)
     min_votes = c6.select_slider("Minimum number of ratings", [0, 10, 50, 100, 500, 1000, 5000], value=50)
-    tiers = c7.multiselect("Price tier", PRICE_TIERS, placeholder="Any price",
-                           help="Typical price per 100 ml for the house. Houses without an estimate are hidden when a tier is picked.")
 
     view = df[(df["Rating Value"] >= min_rating) & (df["Rating Count"] >= min_votes)]
     if gender != "Anyone":
         view = view[view["Gender"].str.lower() == gender.lower()]
     if brand:
         view = view[view["Brand"].str.replace("-", " ").str.contains(brand.strip(), case=False, na=False)]
-    if tiers:
-        view = view[view["tier"].isin(tiers)]
     if note:
         needle = note.strip()
         view = view[view[["Top", "Middle", "Base"]].apply(
@@ -358,19 +329,16 @@ def page_alternatives():
         return
     idx = c2.selectbox("Closest catalogue entries", [i for i, _ in candidates], format_func=finder.describe)
 
-    f1, f2, f3, f4 = st.columns([1, 1, 1.2, 1.2])
-    cheaper = f1.toggle("Cheaper than the original", help="Uses the typical price per 100 ml for each house.")
-    hide_same = f1.toggle("Hide the same house", value=True)
-    clones_only = f2.toggle("Clone houses only", help="Houses known for dupes: " + ", ".join(d.title() for d in DUPE_BRANDS))
-    max_price = f3.select_slider("Max price per 100 ml", ["Any", 30, 50, 75, 100, 150, 200, 300], value="Any")
-    min_votes = f4.select_slider("Min. ratings", [0, 10, 50, 100, 500], value=10)
+    f1, f2, f3 = st.columns([1, 1, 1])
+    clones_only = f1.toggle("Clone houses only", help="Lattafa, Armaf, Afnan, Zara and similar: " + ", ".join(DUPE_BRANDS))
+    hide_same = f2.toggle("Hide the same house", value=True)
+    min_votes = f3.select_slider("Min. ratings", [0, 10, 50, 100, 500], value=10)
 
     base = finder.df.iloc[idx]
     perfumes = load_perfumes()
     base_full = perfumes.iloc[idx]
     # Highlight using the raw note names shown on the cards, not the matcher's normalized ones.
     base_notes = {n.lower() for c in ("Top", "Middle", "Base") for n in split_notes(base_full[c])}
-    base_price = base_full.get("usd_per_100ml")
     st.html(f"<p class='count'>Your pick</p>{perfume_card(base_full, rating_html(base_full))}")
 
     with st.spinner("Comparing against the whole catalogue…"):
@@ -378,17 +346,10 @@ def page_alternatives():
     if results is None or results.empty:
         st.warning("No comparable perfumes found.")
         return
-    results = results.merge(perfumes[["Rating Count", "usd_per_100ml"]], left_on="index", right_index=True)
+    results = results.merge(perfumes[["Rating Count"]], left_on="index", right_index=True)
     results = results[results["Rating Count"] >= min_votes]
     if clones_only:
-        results = results[results["Brand"].map(is_clone_house)]
-    if cheaper:
-        if pd.isna(base_price):
-            st.caption("There's no price estimate for this house, so “cheaper than the original” is ignored.")
-        else:
-            results = results[results["usd_per_100ml"] < base_price]
-    if max_price != "Any":
-        results = results[results["usd_per_100ml"] <= max_price]
+        results = results[results["Brand"].str.replace("-", " ").str.lower().isin(DUPE_BRANDS)]
     if hide_same:
         results = results[results["Brand"] != base["Brand"]]
     results = results.head(12)
@@ -398,9 +359,7 @@ def page_alternatives():
 
     rows = perfumes.loc[results["index"]].assign(match=results["Similarity (%)"].values)
     st.html(f"<p class='count'>{len(rows)} closest by note structure. Notes shared with {html.escape(nice(base['Perfume']))} are highlighted.</p>")
-    render_grid(rows, lambda r: f"<div class='pf-match'>{r['match']:.0f}% match</div>", base_notes, base_price)
-    st.caption("Prices are typical retail per 100 ml for each house, not live quotes, and individual lines vary. "
-               "Use “Check prices” for current offers.")
+    render_grid(rows, lambda r: f"<div class='pf-match'>{r['match']:.0f}% match</div>", base_notes)
 
 
 MOLECULES = {
@@ -408,23 +367,10 @@ MOLECULES = {
     "Limonene": "CC1=CCC(CC1)C(=C)C",
     "Menthol": "CC(C)C1CCC(C)CC1O",
     "Ambroxan": "CC1(C)CCCC2(C)C1CCC1(C)OCCC12",
-    "Iso E Super": "CC(=O)C1(C)CC2=C(CCCC2(C)C)CC1C",
-    "Hedione": "CCCCCC1C(CC(=O)OC)CCC1=O",
-    "Galaxolide": "CC1COCc2cc3c(cc21)C(C)(C)C(C)C3(C)C",
-    "Ethyl cinnamate (unseen)": "CCOC(=O)/C=C/c1ccccc1",
+    "Ethyl cinnamate": "CCOC(=O)/C=C/c1ccccc1",
+    "Geranyl formate": "CC(C)=CCC/C(C)=C/COC=O",
+    "Damascenone": "CC=CC(=O)C1=C(C)C=CCC1(C)C",
 }
-
-
-@st.cache_data(show_spinner=False)
-def known_odors():
-    """Canonical SMILES -> descriptor string for every training molecule."""
-    df = pd.read_csv(ODOR_CSV, usecols=["nonStereoSMILES", "descriptors"])
-    out = {}
-    for smi, desc in zip(df["nonStereoSMILES"], df["descriptors"]):
-        m = Chem.MolFromSmiles(smi)
-        if m is not None:
-            out[Chem.MolToSmiles(m)] = desc.replace(";", ", ")
-    return out
 
 
 def molecule_svg(mol):
@@ -441,32 +387,12 @@ def molecule_svg(mol):
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
 
 
-def descriptor_chart(df):
-    """Predicted probability per descriptor, with a tick at how common it is in the training data."""
-    order = df["descriptor"].tolist()
-    base = alt.Chart(df).encode(y=alt.Y("descriptor:N", sort=order, title=None, axis=alt.Axis(labelOverlap=False)))
-    bars = base.mark_bar(color=ACCENT, height={"band": 0.7}).encode(
-        x=alt.X("probability:Q", title="Predicted probability", scale=alt.Scale(domain=[0, 1]), axis=alt.Axis(format="%")),
-        tooltip=[alt.Tooltip("descriptor"), alt.Tooltip("probability", format=".0%"), alt.Tooltip("typical", title="share of all molecules", format=".0%")],
-    )
-    ticks = base.mark_tick(color=INK, thickness=2, size=16).encode(x="typical:Q")
-    return (
-        (bars + ticks).properties(height=28 * len(df) + 30)
-        .configure(background="transparent")
-        .configure_axis(labelColor=MUTED, titleColor=MUTED, gridColor=RULE, domainColor=RULE, tickColor=RULE,
-                        labelFont="IBM Plex Sans", titleFont="IBM Plex Sans", labelFontSize=12, titleFontWeight="normal")
-        .configure_view(strokeWidth=0)
-    )
-
-
 def page_predictor():
-    metrics = load_metrics() or {}
-    n_mol = metrics.get("n_molecules", 0)
     page_header(
-        "Predict how a molecule smells",
-        f"Enter a SMILES string. The model computes about 1,400 Mordred descriptors and scores 138 odor words "
-        f"such as fruity, woody or musk. It learned from {n_mol:,} odorants described by perfumers in the "
-        "GoodScents and Leffingwell catalogues.",
+        "Predict an odor from structure",
+        "Enter a SMILES string. The model computes Mordred descriptors, keeps the 250 most informative, "
+        "and a random forest assigns one of eleven odor families. It was trained on fewer than a hundred "
+        "molecules, so treat the output as a rough guess.",
     )
     if not RDKIT_AVAILABLE:
         st.warning("RDKit is not installed in this environment, so structures can't be parsed. "
@@ -481,7 +407,8 @@ def page_predictor():
         if pick:
             st.session_state.smiles = MOLECULES[pick]
 
-    st.pills("Examples", list(MOLECULES), key="mol_pick", on_change=use_example)
+    st.pills("Examples", list(MOLECULES), key="mol_pick", on_change=use_example,
+             help="The first four are in the training set. The last three are not.")
     smiles = st.text_input("SMILES", key="smiles").strip()
     if not smiles:
         return
@@ -510,7 +437,7 @@ def page_predictor():
 
     with right:
         if not PREDICT_AVAILABLE:
-            st.warning("Mordred is not installed, so the model can't run. Install the packages in requirements.txt.")
+            st.warning("Mordred is not installed, so the classifier can't run. Install the packages in requirements.txt.")
             return
         try:
             with st.spinner("Computing descriptors…"):
@@ -518,74 +445,65 @@ def page_predictor():
         except Exception as e:
             st.error(f"Prediction failed: {e}")
             return
-        top3 = ", ".join(proba.index[:3])
-        st.html(f"<div class='small'>Most likely smells</div><div class='verdict'>{html.escape(top3)}</div>")
-        from predict import load_model
-        prevalence = getattr(load_model(), "prevalence", {})
-        top = proba.head(10).rename_axis("descriptor").reset_index(name="probability")
-        top["typical"] = top["descriptor"].map(prevalence).fillna(0)
-        st.altair_chart(descriptor_chart(top), width="stretch")
-        st.caption("Bars are the model's probability. The black tick is how often that word describes a typical "
-                   "molecule, so a bar well past its tick is the more telling signal.")
-        known = known_odors().get(Chem.MolToSmiles(mol))
-        if known:
-            st.info(f"This molecule is in the training data, described as: {known}. Try one that isn't for a fair test.")
+        st.html(f"<div class='small'>Most likely family</div><div class='verdict'>{html.escape(proba.index[0])}</div>"
+                f"<div class='small'>{proba.iloc[0]:.0%} of trees agree. Runner-up: {html.escape(proba.index[1])} ({proba.iloc[1]:.0%}).</div>")
+        top = proba.head(6).rename_axis("family").reset_index(name="probability")
+        st.altair_chart(bar_chart(top, "probability", "family", "Share of trees", 220, ".0%", [0, 1]), width="stretch")
+        training = pd.read_csv(SMILES_CSV)
+        canon = Chem.MolToSmiles(mol)
+        hit = [n for n, s in zip(training["name"], training["smiles"])
+               if (m := Chem.MolFromSmiles(s)) is not None and Chem.MolToSmiles(m) == canon]
+        if hit:
+            label = pd.read_csv(LABELS_CSV).set_index("name").loc[hit[0], "odor"]
+            st.caption(f"This is {hit[0]}, which is in the training set labelled “{label}”. Try an unseen molecule for a fair test.")
 
 
 def page_model():
     page_header(
         "How the odor model works",
-        "Training data, accuracy and the descriptors the model relies on. Every number below comes from "
-        "5-fold cross-validation, so each molecule is scored by a model that never saw it.",
+        "Training data, accuracy and the descriptors the classifier relies on. Accuracy comes from "
+        "stratified cross-validation, with descriptor selection refit inside each fold.",
     )
     metrics = load_metrics()
     if metrics:
         m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Top-3 hit rate", f"{metrics['top3_hit_rate']:.0%}",
-                  help="Share of molecules where at least one of the three highest-scored words is a true descriptor.")
-        m2.metric("Baseline", f"{metrics['top3_hit_rate_baseline']:.0%}",
-                  help="Hit rate from always guessing the three most common words (fruity, green, sweet).")
-        m3.metric("Average ROC AUC", f"{metrics['macro_auc']:.2f}",
-                  help="How well the model ranks molecules that have a word above ones that don't, averaged over all words. 0.5 is guessing, 1 is perfect.")
-        m4.metric("Training molecules", f"{metrics['n_molecules']:,}")
-        st.caption(f"{metrics['model']}. {metrics['n_features']:,} Mordred descriptors, {metrics['n_labels']} odor words, "
-                   f"{metrics['cv_folds']}-fold cross-validation. Last trained {metrics['trained_at']}.")
+        m1.metric("Cross-validated accuracy", f"{metrics['cv_accuracy']:.0%}")
+        m2.metric("Random-guess baseline", f"{metrics['chance_accuracy']:.0%}")
+        m3.metric("Training molecules", metrics["n_molecules"])
+        m4.metric("Odor families", metrics["n_classes"])
+        st.caption(f"{metrics['classifier']}, {metrics['n_estimators']} trees, {metrics['n_features']} descriptors, "
+                   f"{metrics['cv_folds']}-fold CV. Last trained {metrics['trained_at']}.")
     else:
         st.info("No metrics yet. Retrain the model below.")
 
     left, right = st.columns([1, 1], gap="large")
     with left:
-        st.subheader("Accuracy for common words", anchor=False)
+        st.subheader("Accuracy by family", anchor=False)
         if metrics:
-            per = pd.DataFrame([{"word": k, "ROC AUC": v["auc"], "molecules": v["molecules"]} for k, v in metrics["per_label"].items()])
-            per = per.sort_values("molecules", ascending=False).head(20)
-            st.altair_chart(bar_chart(per, "ROC AUC", "word", "ROC AUC (out-of-fold)", 520, ".2f", [0.5, 1]), width="stretch")
-            st.caption("The 20 most frequent odor words. Across all 138, chemically distinct smells such as "
-                       "garlic, onion and popcorn are easiest; vague words like warm, weedy or dry are hardest.")
+            per = pd.DataFrame([{"family": k, "F1": v["f1"], "molecules": v["support"]} for k, v in metrics["per_class"].items()])
+            st.altair_chart(bar_chart(per, "F1", "family", "F1 score (out-of-fold)", 330, ".2f", [0, 1]), width="stretch")
     with right:
-        st.subheader("Descriptors the model leans on", anchor=False)
+        st.subheader("Most informative descriptors", anchor=False)
         if os.path.exists(IMPORTANCE_CSV):
-            imp = pd.read_csv(IMPORTANCE_CSV).head(20)
-            st.altair_chart(bar_chart(imp, "weight", "feature", "Mean absolute weight (logistic regression)", 520, ".3f"), width="stretch")
+            imp = pd.read_csv(IMPORTANCE_CSV).head(15)
+            st.altair_chart(bar_chart(imp, "mi_score", "feature", "Mutual information with odor label", 330), width="stretch")
             st.caption("Names are Mordred descriptor codes; see the Mordred documentation for definitions.")
 
     with st.expander("Training molecules"):
-        data = pd.read_csv(ODOR_CSV, usecols=["nonStereoSMILES", "descriptors"]).rename(
-            columns={"nonStereoSMILES": "SMILES", "descriptors": "Odor descriptors"})
-        data["Odor descriptors"] = data["Odor descriptors"].str.replace(";", ", ")
+        data = pd.read_csv(SMILES_CSV).merge(pd.read_csv(LABELS_CSV), on="name")
         st.dataframe(data, hide_index=True, width="stretch", height=360)
-        st.caption("Curated GoodScents and Leffingwell data, as released with the Principal Odor Map paper "
-                   "(Lee et al., Science 2023) via the OpenPOM project.")
+        st.caption("Each SMILES was checked against its known molecular formula. Edit data/sample_smiles.csv and "
+                   "data/odor_labels.csv to add molecules, then retrain.")
 
     st.subheader("Retrain", anchor=False)
-    st.write("Cross-validates and refits the model. Descriptors are cached, so only new molecules are computed. "
-             "Takes a few minutes.")
+    st.write("Recomputes descriptors for every training molecule, re-selects features, cross-validates and "
+             "refits the forest. Takes about half a minute.")
     if st.button("Retrain the model", type="primary", disabled=not PREDICT_AVAILABLE):
         from pipeline import run_train_pipeline
         with st.status("Retraining…", expanded=True) as status:
             try:
-                new = run_train_pipeline(progress=status.write)
-                status.update(label=f"Done. Top-3 hit rate {new['top3_hit_rate']:.0%}.", state="complete")
+                new = run_train_pipeline(progress=lambda i, n, msg: status.write(f"{i}/{n} · {msg}"))
+                status.update(label=f"Done. Cross-validated accuracy {new['cv_accuracy']:.0%}.", state="complete")
             except Exception as e:
                 status.update(label="Retraining failed", state="error")
                 st.exception(e)

@@ -8,12 +8,11 @@ logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
 def cmd_predict(smiles):
     logging.info(f"Predicting odor for SMILES: {smiles}")
     try:
-        from predict import predict_smiles_proba
-        proba = predict_smiles_proba(smiles).head(5)
+        from predict import predict_smiles
+        label = predict_smiles(smiles)
         print(f"\n======== PREDICTION ========")
         print(f"SMILES: {smiles}")
-        for name, p in proba.items():
-            print(f"  {name:<14} {p:.0%}")
+        print(f"Odor Descriptors: {label}")
         print(f"============================")
     except Exception as e:
         logging.error(f"Prediction failed: {e}")
@@ -36,7 +35,7 @@ def cmd_dupe(query, top_n=10):
 def main():
     parser = argparse.ArgumentParser(description="Scentient - AI-Powered Fragrance Analysis")
     parser.add_argument("--train", action="store_true", help="Run the end-to-end ML training pipeline.")
-    parser.add_argument("--predict", type=str, help="Predict odor descriptors for a SMILES string.")
+    parser.add_argument("--predict", type=str, help="Predict the odor for a given SMILES string.")
     parser.add_argument("--dupe", type=str, help="Find similar perfumes matching the given name.")
     parser.add_argument("--top_n", type=int, default=10, help="Number of dupe matches to return (default 10).")
     

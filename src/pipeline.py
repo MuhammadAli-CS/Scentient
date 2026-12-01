@@ -1,35 +1,41 @@
-"""End-to-end training: SMILES -> Mordred descriptors (cached) -> multi-label odor model."""
+"""End-to-end training: SMILES -> Mordred descriptors -> cleaning -> MI selection -> random forest."""
 import logging
 import os
 
-import pandas as pd
-
-from paths import FEATURES_CSV, MODELS_DIR, ODOR_CSV
+from paths import (CLEANED_FEATURES_CSV, DATA_DIR, FEATURES_CSV, FINAL_DATASET_CSV,
+                   IMPORTANCE_CSV, LABELS_CSV, MODELS_DIR, SMILES_CSV)
 
 logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
 
-
-def load_odor_data():
-    df = pd.read_csv(ODOR_CSV)
-    labels = df.columns[2:].tolist()   # nonStereoSMILES, descriptors, then one 0/1 column per label
-    return df, labels
+TOP_N_FEATURES = 250
 
 
 def run_train_pipeline(progress=None):
-    """`progress(message)` is called before each stage."""
-    from featurize import featurize_smiles
+    """Run every stage. `progress(step, total, message)` is called before each stage."""
+    from clean_features import clean_features
+    from featurize import featurize
+    from parse_smiles import parse_smiles
+    from select_top_features import select_top_features
     from train_model import train_model
 
-    def report(msg):
-        logging.info(msg)
+    def report(step, msg):
+        logging.info(f"{step}/5 {msg}")
         if progress:
-            progress(msg)
+            progress(step, 5, msg)
 
+    os.makedirs(DATA_DIR, exist_ok=True)
     os.makedirs(MODELS_DIR, exist_ok=True)
-    df, labels = load_odor_data()
-    report(f"Loading descriptors for {len(df):,} molecules (computing any that aren't cached)")
-    X = featurize_smiles(df["nonStereoSMILES"].tolist(), cache_csv=FEATURES_CSV)
-    return train_model(X, df[labels].to_numpy(), labels, progress=report)
+
+    report(1, "Parsing SMILES")
+    molecules = parse_smiles(SMILES_CSV)
+    report(2, f"Computing Mordred descriptors for {len(molecules)} molecules")
+    featurize(molecules, FEATURES_CSV)
+    report(3, "Dropping constant and collinear descriptors")
+    clean_features(FEATURES_CSV, CLEANED_FEATURES_CSV)
+    report(4, "Ranking descriptors by mutual information")
+    select_top_features(CLEANED_FEATURES_CSV, LABELS_CSV, FINAL_DATASET_CSV, IMPORTANCE_CSV, top_n=TOP_N_FEATURES)
+    report(5, "Cross-validating and fitting the random forest")
+    return train_model(FINAL_DATASET_CSV)
 
 
 if __name__ == "__main__":
