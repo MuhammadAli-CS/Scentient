@@ -1,0 +1,1136 @@
+{
+  "components": {
+    "schemas": {
+      "Alternative": {
+        "properties": {
+          "perfume": {
+            "$ref": "#/components/schemas/PerfumeOut"
+          },
+          "shared_notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Shared Notes",
+            "type": "array"
+          },
+          "similarity": {
+            "description": "Dupe-finder similarity in percent, capped at 100",
+            "title": "Similarity",
+            "type": "number"
+          }
+        },
+        "required": [
+          "perfume",
+          "similarity",
+          "shared_notes"
+        ],
+        "title": "Alternative",
+        "type": "object"
+      },
+      "AlternativesResponse": {
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/PerfumeOut"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/Alternative"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "base",
+          "results"
+        ],
+        "title": "AlternativesResponse",
+        "type": "object"
+      },
+      "Artifact": {
+        "properties": {
+          "files": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Files",
+            "type": "object"
+          },
+          "sha256": {
+            "description": "Combined hash of the model artifacts",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "trained_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trained At"
+          }
+        },
+        "required": [
+          "sha256",
+          "files",
+          "trained_at"
+        ],
+        "title": "Artifact",
+        "type": "object"
+      },
+      "ClassMetric": {
+        "properties": {
+          "f1": {
+            "title": "F1",
+            "type": "number"
+          },
+          "support": {
+            "title": "Support",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "f1",
+          "support"
+        ],
+        "title": "ClassMetric",
+        "type": "object"
+      },
+      "ClassProbability": {
+        "properties": {
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "probability": {
+            "title": "Probability",
+            "type": "number"
+          }
+        },
+        "required": [
+          "family",
+          "probability"
+        ],
+        "title": "ClassProbability",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "Health": {
+        "properties": {
+          "catalogue_size": {
+            "title": "Catalogue Size",
+            "type": "integer"
+          },
+          "model_loaded": {
+            "title": "Model Loaded",
+            "type": "boolean"
+          },
+          "startup_seconds": {
+            "title": "Startup Seconds",
+            "type": "number"
+          },
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "version",
+          "catalogue_size",
+          "model_loaded",
+          "startup_seconds"
+        ],
+        "title": "Health",
+        "type": "object"
+      },
+      "MatchHit": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "score"
+        ],
+        "title": "MatchHit",
+        "type": "object"
+      },
+      "ModelMetrics": {
+        "properties": {
+          "artifact": {
+            "$ref": "#/components/schemas/Artifact"
+          },
+          "chance_accuracy": {
+            "title": "Chance Accuracy",
+            "type": "number"
+          },
+          "classifier": {
+            "title": "Classifier",
+            "type": "string"
+          },
+          "cv_accuracy": {
+            "title": "Cv Accuracy",
+            "type": "number"
+          },
+          "cv_folds": {
+            "title": "Cv Folds",
+            "type": "integer"
+          },
+          "n_classes": {
+            "title": "N Classes",
+            "type": "integer"
+          },
+          "n_estimators": {
+            "title": "N Estimators",
+            "type": "integer"
+          },
+          "n_features": {
+            "title": "N Features",
+            "type": "integer"
+          },
+          "n_molecules": {
+            "title": "N Molecules",
+            "type": "integer"
+          },
+          "per_class": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ClassMetric"
+            },
+            "title": "Per Class",
+            "type": "object"
+          },
+          "trained_at": {
+            "title": "Trained At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trained_at",
+          "classifier",
+          "n_estimators",
+          "n_molecules",
+          "n_features",
+          "n_classes",
+          "cv_folds",
+          "cv_accuracy",
+          "chance_accuracy",
+          "per_class",
+          "artifact"
+        ],
+        "title": "ModelMetrics",
+        "type": "object"
+      },
+      "Notes": {
+        "properties": {
+          "base": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Base",
+            "type": "array"
+          },
+          "middle": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Middle",
+            "type": "array"
+          },
+          "top": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Top",
+            "type": "array"
+          }
+        },
+        "required": [
+          "top",
+          "middle",
+          "base"
+        ],
+        "title": "Notes",
+        "type": "object"
+      },
+      "PerfumeOut": {
+        "properties": {
+          "accords": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Accords",
+            "type": "array"
+          },
+          "brand": {
+            "description": "Display name of the house",
+            "title": "Brand",
+            "type": "string"
+          },
+          "brand_slug": {
+            "title": "Brand Slug",
+            "type": "string"
+          },
+          "gender": {
+            "title": "Gender",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "description": "Display name, e.g. 'Baccarat Rouge 540'",
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "$ref": "#/components/schemas/Notes"
+          },
+          "rating_count": {
+            "title": "Rating Count",
+            "type": "integer"
+          },
+          "rating_value": {
+            "title": "Rating Value",
+            "type": "number"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "url": {
+            "description": "Fragrantica page",
+            "title": "Url",
+            "type": "string"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "brand",
+          "brand_slug",
+          "url",
+          "gender",
+          "rating_value",
+          "rating_count",
+          "year",
+          "notes",
+          "accords"
+        ],
+        "title": "PerfumeOut",
+        "type": "object"
+      },
+      "PerfumePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PerfumeOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "pages": {
+            "title": "Pages",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "pages"
+        ],
+        "title": "PerfumePage",
+        "type": "object"
+      },
+      "PredictRequest": {
+        "properties": {
+          "smiles": {
+            "examples": [
+              "COc1cc(C=O)ccc1O"
+            ],
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Smiles",
+            "type": "string"
+          }
+        },
+        "required": [
+          "smiles"
+        ],
+        "title": "PredictRequest",
+        "type": "object"
+      },
+      "PredictResponse": {
+        "properties": {
+          "family": {
+            "description": "Most likely odor family",
+            "title": "Family",
+            "type": "string"
+          },
+          "in_training_set": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Name of the training molecule if this structure is one",
+            "title": "In Training Set"
+          },
+          "probabilities": {
+            "description": "All families, highest first",
+            "items": {
+              "$ref": "#/components/schemas/ClassProbability"
+            },
+            "title": "Probabilities",
+            "type": "array"
+          },
+          "smiles": {
+            "title": "Smiles",
+            "type": "string"
+          }
+        },
+        "required": [
+          "smiles",
+          "family",
+          "probabilities",
+          "in_training_set"
+        ],
+        "title": "PredictResponse",
+        "type": "object"
+      },
+      "SearchHit": {
+        "properties": {
+          "perfume": {
+            "$ref": "#/components/schemas/PerfumeOut"
+          },
+          "score": {
+            "description": "Cosine similarity of TF-IDF vectors, 0 to 1",
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "perfume",
+          "score"
+        ],
+        "title": "SearchHit",
+        "type": "object"
+      },
+      "SearchResponse": {
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SearchHit"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "query",
+          "results"
+        ],
+        "title": "SearchResponse",
+        "type": "object"
+      },
+      "ServiceMetrics": {
+        "properties": {
+          "caches": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "title": "Caches",
+            "type": "object"
+          },
+          "error_rate_5xx": {
+            "title": "Error Rate 5Xx",
+            "type": "number"
+          },
+          "requests_total": {
+            "title": "Requests Total",
+            "type": "integer"
+          },
+          "responses_by_class": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Responses By Class",
+            "type": "object"
+          },
+          "uptime_s": {
+            "title": "Uptime S",
+            "type": "number"
+          }
+        },
+        "required": [
+          "uptime_s",
+          "requests_total",
+          "responses_by_class",
+          "error_rate_5xx",
+          "caches"
+        ],
+        "title": "ServiceMetrics",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Perfume catalogue, note search, dupe finding and odor prediction from molecular structure.",
+    "title": "SCENTIENT API",
+    "version": "2.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health",
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "metrics_metrics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceMetrics"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Metrics",
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/model/metrics": {
+      "get": {
+        "operationId": "get_model_metrics_model_metrics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelMetrics"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Model Metrics",
+        "tags": [
+          "odor model"
+        ]
+      }
+    },
+    "/perfumes": {
+      "get": {
+        "operationId": "list_perfumes_perfumes_get",
+        "parameters": [
+          {
+            "description": "Substring of any note",
+            "in": "query",
+            "name": "note",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 60,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Substring of any note",
+              "title": "Note"
+            }
+          },
+          {
+            "description": "Substring of the house name",
+            "in": "query",
+            "name": "house",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 60,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Substring of the house name",
+              "title": "House"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_rating",
+            "required": false,
+            "schema": {
+              "default": 0.0,
+              "maximum": 5,
+              "minimum": 0,
+              "title": "Min Rating",
+              "type": "number"
+            }
+          },
+          {
+            "description": "Minimum number of ratings",
+            "in": "query",
+            "name": "min_ratings",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Minimum number of ratings",
+              "minimum": 0,
+              "title": "Min Ratings",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "audience",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "women",
+                    "men",
+                    "unisex"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Audience"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "most_rated",
+              "enum": [
+                "most_rated",
+                "highest_rated",
+                "newest"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PerfumePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Perfumes",
+        "tags": [
+          "catalogue"
+        ]
+      }
+    },
+    "/perfumes/match": {
+      "get": {
+        "description": "Resolve a typed name ('dior savage', 'br540') to catalogue entries, best first.",
+        "operationId": "match_perfume_perfumes_match_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 8,
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MatchHit"
+                  },
+                  "title": "Response Match Perfume Perfumes Match Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Match Perfume",
+        "tags": [
+          "catalogue"
+        ]
+      }
+    },
+    "/perfumes/{perfume_id}": {
+      "get": {
+        "operationId": "get_perfume_perfumes__perfume_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "perfume_id",
+            "required": true,
+            "schema": {
+              "title": "Perfume Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PerfumeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such perfume"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Perfume",
+        "tags": [
+          "catalogue"
+        ]
+      }
+    },
+    "/perfumes/{perfume_id}/alternatives": {
+      "get": {
+        "operationId": "alternatives_perfumes__perfume_id__alternatives_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "perfume_id",
+            "required": true,
+            "schema": {
+              "title": "Perfume Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 12,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "clones_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Clones Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hide_same_house",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Hide Same House",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_ratings",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "minimum": 0,
+              "title": "Min Ratings",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlternativesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such perfume"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Alternatives",
+        "tags": [
+          "search"
+        ]
+      }
+    },
+    "/predict": {
+      "post": {
+        "operationId": "predict_predict_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PredictRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "SMILES missing or not parseable"
+          }
+        },
+        "summary": "Predict",
+        "tags": [
+          "odor model"
+        ]
+      }
+    },
+    "/search": {
+      "get": {
+        "operationId": "search_search_get",
+        "parameters": [
+          {
+            "description": "Notes and accords, e.g. 'vanilla tonka'",
+            "in": "query",
+            "name": "notes",
+            "required": true,
+            "schema": {
+              "description": "Notes and accords, e.g. 'vanilla tonka'",
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Notes",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "audience",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "women",
+                    "men",
+                    "unisex"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Audience"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_ratings",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Min Ratings",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search",
+        "tags": [
+          "search"
+        ]
+      }
+    }
+  }
+}
