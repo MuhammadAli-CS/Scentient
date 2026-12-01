@@ -47,7 +47,16 @@ PHRASE_ALIASES = {"one million": "1 million", "number 5": "no 5", "no. 5": "no 5
 
 TOKEN_RE = re.compile(r"[a-z0-9]+")
 
-DUPE_BRANDS = ["lattafa", "armaf", "afnan", "fragrance world", "maison alhambra", "zara", "paris corner"]
+DUPE_BRANDS = ["lattafa", "armaf", "afnan", "fragrance world", "maison alhambra", "zara", "paris corner",
+               "alexandria fragrances", "dua fragrances", "la rive", "orientica", "french avenue", "rayhaan",
+               "emper", "ard al zaafaran", "khadlaj", "sapil", "in the box", "flavia", "parfums vintage",
+               "club de nuit", "al wataniah", "milestone", "reyane tradition"]
+
+
+def is_clone_house(brand_slug):
+    """Catalogue slugs carry suffixes ("lattafa-perfumes"), so match on prefix."""
+    b = str(brand_slug).lower().replace("-", " ")
+    return any(b == d or b.startswith(d + " ") for d in DUPE_BRANDS)
 
 class DupeFinder:
     def __init__(self, data_path=None, df=None):
@@ -64,7 +73,7 @@ class DupeFinder:
                 from paths import PERFUMES_CSV
                 data_path = PERFUMES_CSV
             logging.info(f"Loading fragrance dataset from {data_path}")
-            self.df = pd.read_csv(data_path, sep=';')
+            self.df = pd.read_csv(data_path, sep=';', low_memory=False)
         if 'Rating Value' in self.df.columns:
             self.df['Rating Value'] = pd.to_numeric(
                 self.df['Rating Value'].astype(str).str.replace(',', '.'),
@@ -119,29 +128,33 @@ class DupeFinder:
         self._build_note_matrices()
 
     def _build_note_matrices(self):
-        """Sparse perfume x note matrices, so one comparison scores the whole catalogue at once."""
+        """Sparse perfume x note matrices so one comparison scores the whole catalogue at once."""
         vocab = {}
         for col in ['Top', 'Middle', 'Base']:
             for notes in self.df[col]:
                 for n in notes:
                     vocab.setdefault(n, len(vocab))
+        self._note_vocab = vocab
+        n_rows, n_notes = len(self.df), len(vocab)
 
         def matrix(lists, index):
             rows, cols = [], []
             for r, items in enumerate(lists):
                 for it in set(items):
-                    rows.append(r)
-                    cols.append(index[it])
-            data = np.ones(len(rows), dtype=np.float64)
+                    if it in index:
+                        rows.append(r)
+                        cols.append(index[it])
+            data = np.ones(len(rows), dtype=np.float32)
             return sparse.csr_matrix((data, (rows, cols)), shape=(len(lists), len(index)))
 
-        layers = [matrix(self.df[c], vocab) for c in ['Top', 'Middle', 'Base']]
-        all_rows = (layers[0] + layers[1] + layers[2]).sign().tocsr()
-        self._layer_rows = layers                       # CSR: one perfume's notes per layer
-        self._layer_cols = [m.tocsc() for m in layers]  # CSC: which perfumes have note n
-        self._all_rows, self._all_cols = all_rows, all_rows.tocsc()
-        self._weights = np.array([self.rarity_weights.get(n, 1.0) for n in vocab])
-        self._weight_sum = np.asarray(all_rows @ self._weights).ravel()
+        self._layers = [matrix(self.df[c], vocab) for c in ['Top', 'Middle', 'Base']]
+        all_rows = (self._layers[0] + self._layers[1] + self._layers[2]).sign()
+        self._all_notes_rows = all_rows.tocsr()          # fast row reads (one perfume's notes)
+        self._all_notes = all_rows.tocsc()               # fast column reads (who has note n)
+        self._layer_rows = [m.tocsr() for m in self._layers]
+        self._layers = [m.tocsc() for m in self._layers]
+        self._weights = np.array([self.rarity_weights.get(n, 1.0) for n in vocab], dtype=np.float32)
+        self._weight_sum = np.asarray(self._all_notes @ self._weights).ravel()
 
         accord_index = {}
         for accs in self.df['Accords']:
@@ -149,7 +162,7 @@ class DupeFinder:
                 accord_index.setdefault(a, len(accord_index))
         self._accords = matrix(self.df['Accords'], accord_index)
         self._accord_count = np.asarray(self._accords.sum(axis=1)).ravel()
-        self._brands = self.df['Brand'].astype(str).str.strip().str.lower().to_numpy()
+        assert n_rows == self._all_notes.shape[0] and n_notes == len(self._weights)
 
     def _build_name_index(self):
         """Tokenize every brand and perfume name once, over a shared vocabulary."""
@@ -274,10 +287,10 @@ class DupeFinder:
     def find_dupes(self, query=None, top_n=10, note_weight=0.75, accord_weight=0.25, base_idx=None):
         """Return the closest perfumes to `query`, or to the row at `base_idx` if given.
 
-        Same rules as `_calculate_cross_layer_sim` / `_calculate_accord_sim` applied to every
-        pair, computed for the whole catalogue at once with sparse matrices:
-        each of the base's notes earns its rarity weight if the candidate has it in the same
-        layer, 60% of it if only in another layer, over the total weight of both perfumes' notes.
+        Note similarity: each of the base perfume's notes earns its rarity weight
+        if the candidate has it in the same layer, 60% of it if only in another
+        layer. That is divided by the total weight of both perfumes' notes, so
+        notes the candidate adds also count against it. Accords use Jaccard.
         """
         if base_idx is None:
             matches = self.search(query, limit=1)
@@ -289,48 +302,47 @@ class DupeFinder:
             idx, confidence = base_idx, 100.0
         base = self.df.iloc[idx]
         logging.info(f"Matched input to: {base['Perfume']} by {base['Brand']} (Confidence: {confidence:.1f}%)")
-        n = len(self.df)
 
-        # Notes
-        a_notes = np.sort(self._all_rows[idx].indices)
-        if len(a_notes):
-            w = self._weights[a_notes]
-            same = np.zeros((n, len(a_notes)), dtype=bool)
-            for rows, cols in zip(self._layer_rows, self._layer_cols):
-                in_a = np.isin(a_notes, rows[idx].indices)
-                if in_a.any():
-                    same[:, in_a] |= cols[:, a_notes[in_a]].toarray() > 0
-            anywhere = self._all_cols[:, a_notes].toarray() > 0
-            score = np.where(same, 1.0, np.where(anywhere, 0.6, 0.0)) @ w
-            max_score = w.sum() + self._weight_sum - anywhere @ w
-        else:
-            score, max_score = np.zeros(n), self._weight_sum.copy()
-        note_sim = np.divide(score, max_score, out=np.zeros(n), where=max_score > 0)
+        a_notes = np.sort(self._all_notes_rows[idx].indices)
+        if len(a_notes) == 0:
+            return pd.DataFrame()
+        w = self._weights[a_notes]
 
-        # Accords (Jaccard; 0 if either side has none)
-        a_acc = self._accords[idx]
+        same = np.zeros((len(self.df), len(a_notes)), dtype=bool)
+        for layer, layer_rows in zip(self._layers, self._layer_rows):
+            in_a = np.isin(a_notes, layer_rows[idx].indices)
+            if in_a.any():
+                cols = a_notes[in_a]
+                same[:, in_a] |= layer[:, cols].toarray() > 0
+        anywhere = self._all_notes[:, a_notes].toarray() > 0
+        credit = np.where(same, 1.0, np.where(anywhere, 0.6, 0.0))
+        score = credit @ w
+        # Union weight: A's notes plus the candidate's notes that A doesn't have.
+        max_score = w.sum() + self._weight_sum - anywhere @ w
+        note_sim = np.divide(score, max_score, out=np.zeros_like(score), where=max_score > 0)
+
+        a_acc = self._accords.tocsr()[idx]
         inter = np.asarray((self._accords @ a_acc.T).todense()).ravel()
         union = self._accord_count + a_acc.sum() - inter
-        accord_sim = np.divide(inter, union, out=np.zeros(n), where=union > 0)
+        accord_sim = np.divide(inter, union, out=np.zeros_like(inter, dtype=float), where=union > 0)
         if a_acc.sum() == 0:
             accord_sim[:] = 0
-        accord_sim[self._accord_count == 0] = 0
 
         sim = note_sim * note_weight + accord_sim * accord_weight
+        brands = self.df['Brand'].astype(str).str.strip().str.lower()
         brand_a = str(base['Brand']).strip().lower()
-        same_brand = self._brands == brand_a
-        clone = np.isin(self._brands, DUPE_BRANDS)
-        sim *= np.where(same_brand, 0.9, np.where(clone, 1.08, 1.0))   # flanker penalty / clone boost
-        sim *= np.where((self.df['Gender'] == base['Gender']).to_numpy(), 1.05, 1.0)
+        same_brand = (brands == brand_a).to_numpy()
+        clone = brands.map(is_clone_house).to_numpy()
+        sim = sim * np.where(same_brand, 0.9, np.where(clone, 1.08, 1.0))   # flanker penalty / clone boost
+        sim = sim * np.where((self.df['Gender'] == base['Gender']).to_numpy(), 1.05, 1.0)
 
-        # Skip the perfume itself and its own hair mists / lotions.
-        keep = np.ones(n, dtype=bool)
-        keep[idx] = False
-        keep &= ~(self._is_variant.to_numpy() & self.df['SearchKey'].str.contains(base['SearchKey'], regex=False).to_numpy())
-        candidates = np.flatnonzero(keep)
+        # Exclude the perfume itself and its own hair mists / lotions.
+        sim[idx] = -1
+        own_variant = self._is_variant.to_numpy() & self.df['SearchKey'].str.contains(base['SearchKey'], regex=False).to_numpy()
+        sim[own_variant] = -1
 
-        pct = np.round(np.minimum(sim[candidates] * 100, 100), 2)
-        order = candidates[np.argsort(-pct, kind="stable")][:top_n]   # stable: ties keep catalogue order
+        order = np.argsort(-sim)[:top_n]
+        order = order[sim[order] > 0]
         rows = self.df.iloc[order]
         return pd.DataFrame({
             'index': order,
