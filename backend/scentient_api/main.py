@@ -74,6 +74,7 @@ class AppState:
     model: dict[str, object]
     perfumes: dict[int, PerfumeOut]
     search_cache: LRUCache
+    predict_cache: LRUCache
     alternatives_cache: LRUCache
     stats: RequestStats
     startup_seconds: float
@@ -149,6 +150,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             model=model_card(settings.models_dir),
             perfumes=perfumes_from_frame(catalogue),
             search_cache=LRUCache(settings.cache_size, settings.cache_enabled),
+            predict_cache=LRUCache(settings.cache_size, settings.cache_enabled),
             alternatives_cache=LRUCache(settings.cache_size, settings.cache_enabled),
             stats=stats,
             startup_seconds=round(time.perf_counter() - t0, 2),
@@ -206,7 +208,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/metrics", response_model=ServiceMetrics, tags=["service"])
     def metrics(c: Ctx) -> ServiceMetrics:
-        caches = {"search": c.search_cache.stats(), "alternatives": c.alternatives_cache.stats()}
+        caches = {
+            "search": c.search_cache.stats(),
+            "alternatives": c.alternatives_cache.stats(),
+            "predict": c.predict_cache.stats(),
+        }
         return ServiceMetrics.model_validate({**c.stats.snapshot(), "caches": caches})
 
     @app.get("/perfumes", response_model=PerfumePage, tags=["catalogue"])
@@ -329,7 +335,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def predict(c: Ctx, body: PredictRequest) -> PredictResponse:
         try:
-            proba = c.predictor.predict(body.smiles)
+            # Same molecule, same answer: key on canonical SMILES so "OCC" and "CCO" share an entry.
+            key = c.predictor.canonical(body.smiles)
+            proba = c.predict_cache.get_or_compute(key, lambda: c.predictor.predict(body.smiles))
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
         return PredictResponse(

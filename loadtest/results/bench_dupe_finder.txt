@@ -1,0 +1,2 @@
+15/15 base perfumes: identical top-50 lists and similarities
+mean per call over 24,063 perfumes: loop 1180 ms, vectorized 14 ms

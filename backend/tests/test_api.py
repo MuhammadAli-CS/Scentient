@@ -152,6 +152,14 @@ class TestPredict:
         assert len(probs) == 11
         assert body["in_training_set"] == "Vanillin"
 
+    def test_equivalent_smiles_share_a_cache_entry(self, client: TestClient) -> None:
+        before = client.get("/metrics").json()["caches"]["predict"]
+        a = client.post("/predict", json={"smiles": "OCCc1ccccc1"}).json()
+        b = client.post("/predict", json={"smiles": "c1ccc(CCO)cc1"}).json()  # same molecule, different SMILES
+        after = client.get("/metrics").json()["caches"]["predict"]
+        assert a["probabilities"] == b["probabilities"]
+        assert after["hits"] == before["hits"] + 1
+
     def test_unseen_molecule(self, client: TestClient) -> None:
         body = client.post("/predict", json={"smiles": "CCOC(=O)/C=C/c1ccccc1"}).json()  # ethyl cinnamate
         assert body["in_training_set"] is None and body["family"]

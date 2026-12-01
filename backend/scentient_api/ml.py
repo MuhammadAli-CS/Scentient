@@ -88,11 +88,20 @@ class Predictor:
         with self._lock:
             return self._predict(smiles, models_dir=str(self.models_dir))
 
-    def training_name(self, smiles: str) -> str | None:
+    @staticmethod
+    def canonical(smiles: str) -> str:
         from rdkit import Chem
 
         mol = Chem.MolFromSmiles(smiles)
-        return self.training_set.get(Chem.MolToSmiles(mol)) if mol is not None else None
+        if mol is None:
+            raise ValueError(f"Invalid SMILES string: {smiles}")
+        return str(Chem.MolToSmiles(mol))
+
+    def training_name(self, smiles: str) -> str | None:
+        try:
+            return self.training_set.get(self.canonical(smiles))
+        except ValueError:
+            return None
 
 
 ARTIFACT_FILES = ["odor_model.pkl", "scaler.pkl", "label_encoder.pkl", "clean_columns.json", "top_features.json"]
