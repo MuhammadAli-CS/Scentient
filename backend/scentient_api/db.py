@@ -36,12 +36,15 @@ class Perfume(Base):
     accord3: Mapped[str | None] = mapped_column(Text, nullable=True)
     accord4: Mapped[str | None] = mapped_column(Text, nullable=True)
     accord5: Mapped[str | None] = mapped_column(Text, nullable=True)
+    usd_per_100ml: Mapped[float | None] = mapped_column(Float, nullable=True)  # house-level estimate
+    price_tier: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
     __table_args__ = (
         Index("ix_perfumes_gender", "gender"),
         Index("ix_perfumes_rating_value", "rating_value"),
         Index("ix_perfumes_rating_count", "rating_count"),
         Index("ix_perfumes_year", "year"),
+        Index("ix_perfumes_usd_per_100ml", "usd_per_100ml"),
     )
 
 
@@ -85,5 +88,7 @@ def catalogue_frame(session: Session) -> pd.DataFrame:
             "Middle": [r.middle_notes for r in rows],
             "Base": [r.base_notes for r in rows],
             **{f"mainaccord{i}": [getattr(r, f"accord{i}") for r in rows] for i in range(1, 6)},
+            "usd_per_100ml": [r.usd_per_100ml for r in rows],
+            "tier": [r.price_tier for r in rows],
         }
     )

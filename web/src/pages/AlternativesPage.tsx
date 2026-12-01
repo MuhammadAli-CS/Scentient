@@ -13,13 +13,28 @@ export function AlternativesPage() {
   const [userPick, setUserPick] = useState<{ q: string; id: number } | null>(null);
   const [clonesOnly, setClonesOnly] = useState(false);
   const [hideSameHouse, setHideSameHouse] = useState(true);
+  const [cheaperOnly, setCheaperOnly] = useState(false);
+  const [maxPrice, setMaxPrice] = useState<number | "">("");
   const q = useDebounced(query.trim());
 
   const matches = useAsync(q ? (s) => api.match(q, 8, s) : null, [q]);
   const picked = userPick?.q === q ? userPick.id : (matches.data?.[0]?.id ?? null);
   const alts = useAsync(
-    picked !== null ? (s) => api.alternatives(picked, { limit: 12, clones_only: clonesOnly, hide_same_house: hideSameHouse }, s) : null,
-    [picked, clonesOnly, hideSameHouse],
+    picked !== null
+      ? (s) =>
+          api.alternatives(
+            picked,
+            {
+              limit: 12,
+              clones_only: clonesOnly,
+              hide_same_house: hideSameHouse,
+              cheaper_only: cheaperOnly,
+              max_price: maxPrice === "" ? undefined : maxPrice,
+            },
+            s,
+          )
+      : null,
+    [picked, clonesOnly, hideSameHouse, cheaperOnly, maxPrice],
   );
   const base = alts.data?.base;
   const baseNotes = new Set(base ? [...base.notes.top, ...base.notes.middle, ...base.notes.base].map((n) => n.toLowerCase()) : []);
@@ -51,6 +66,20 @@ export function AlternativesPage() {
           <input type="checkbox" checked={clonesOnly} onChange={(e) => setClonesOnly(e.target.checked)} /> Clone houses only
         </label>
         <label className="check">
+          <input type="checkbox" checked={cheaperOnly} onChange={(e) => setCheaperOnly(e.target.checked)} /> Cheaper than the original
+        </label>
+        <label>
+          Max price per 100 ml
+          <select value={maxPrice} onChange={(e) => setMaxPrice(e.target.value === "" ? "" : Number(e.target.value))}>
+            <option value="">Any</option>
+            {[30, 50, 75, 100, 150, 200, 300].map((v) => (
+              <option key={v} value={v}>
+                ${v}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="check">
           <input type="checkbox" checked={hideSameHouse} onChange={(e) => setHideSameHouse(e.target.checked)} /> Hide the same house
         </label>
       </div>
@@ -70,10 +99,14 @@ export function AlternativesPage() {
                 key={r.perfume.id}
                 perfume={r.perfume}
                 highlight={baseNotes}
+                saving={r.saving_usd}
                 aside={<span className="score">{Math.round(r.similarity)}% match</span>}
               />
             ))}
           </CardGrid>
+          <p className="small footnote">
+            Prices are typical retail per 100 ml for each house, not live quotes, and individual lines vary. Use “Check prices” for current offers.
+          </p>
         </>
       )}
     </section>

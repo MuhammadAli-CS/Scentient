@@ -112,7 +112,7 @@ jobs:
       - name: Smoke test through the web container
         run: |
           for i in $(seq 1 90); do curl -sf localhost:8080/api/health && break; sleep 2; done
-          curl -sf localhost:8080/api/health | grep -q '"catalogue_size":24063'
+          curl -sf localhost:8080/api/health | grep -q '"catalogue_size":46888'
           curl -sf "localhost:8080/api/search?notes=vanilla" | grep -q '"results"'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8080/api/predict -H 'content-type: application/json' -d '{"smiles":"(("}')" = 422
           curl -sf localhost:8080/predict | grep -q '<div id="root">'

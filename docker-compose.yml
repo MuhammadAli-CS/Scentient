@@ -16,7 +16,7 @@ services:
       timeout: 3s
       retries: 20
 
-  # One-off: loads data/fragrantica_cleaned.csv into Postgres if the table is empty, then exits.
+  # One-off: loads data/perfumes.csv (with house price estimates) into Postgres if the table is empty, then exits.
   loader:
     build: { context: ., dockerfile: backend/Dockerfile }
     image: scentient-api:local

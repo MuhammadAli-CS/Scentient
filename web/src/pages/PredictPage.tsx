@@ -6,6 +6,8 @@ import { ErrorBox, Loading } from "../components/Status";
 import { useAsync } from "../hooks/useAsync";
 import { MOLECULES } from "./examples";
 
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+
 export function PredictPage() {
   const api = useApi();
   const [smiles, setSmiles] = useState(MOLECULES.Vanillin ?? "");
@@ -33,11 +35,11 @@ export function PredictPage() {
 
   return (
     <section>
-      <h1>Predict an odor from structure</h1>
+      <h1>Predict how a molecule smells</h1>
       <p className="lede">
-        Enter a SMILES string. The model computes Mordred descriptors and a random forest assigns one of eleven odor families.
+        Enter a SMILES string. The model computes Mordred descriptors and scores 138 odor words such as fruity, woody or musk.
         {model.data &&
-          ` It was trained on ${model.data.n_molecules} molecules, with ${Math.round(model.data.cv_accuracy * 100)}% cross-validated accuracy (chance is ${Math.round(model.data.chance_accuracy * 100)}%), so treat the output as a rough guess.`}
+          ` It learned from ${model.data.n_molecules.toLocaleString()} odorants; for ${pct(model.data.top3_hit_rate)} of molecules it hasn't seen, at least one of its top three words is right (guessing the most common words gets ${pct(model.data.top3_hit_rate_baseline)}).`}
       </p>
       <Pills
         label="Examples"
@@ -61,22 +63,26 @@ export function PredictPage() {
       {error && <ErrorBox error={error} />}
       {result && !busy && (
         <div className="prediction">
-          <p className="small">Most likely family</p>
-          <p className="verdict">{result.family}</p>
-          {result.in_training_set && (
-            <p className="small">This is {result.in_training_set}, which is in the training set. Try an unseen molecule for a fair test.</p>
+          <p className="small">Most likely smells</p>
+          <p className="verdict">{result.top_descriptors.join(", ")}</p>
+          {result.known_descriptors && (
+            <p className="small">
+              This molecule is in the training data, described as: {result.known_descriptors.join(", ")}. Try one that isn't for a fair test.
+            </p>
           )}
-          <ul className="bars" aria-label="Class probabilities">
-            {result.probabilities.slice(0, 6).map((p) => (
-              <li key={p.family}>
-                <span>{p.family}</span>
-                <span className="bar">
-                  <span style={{ width: `${Math.round(p.probability * 100)}%` }} />
+          <ul className="bars" aria-label="Descriptor probabilities">
+            {result.descriptors.slice(0, 10).map((d) => (
+              <li key={d.descriptor}>
+                <span>{d.descriptor}</span>
+                <span className="bar" title={`${pct(d.typical)} of all molecules have this descriptor`}>
+                  <span style={{ width: pct(d.probability) }} />
+                  <i style={{ left: pct(d.typical) }} />
                 </span>
-                <span className="mono">{Math.round(p.probability * 100)}%</span>
+                <span className="mono">{pct(d.probability)}</span>
               </li>
             ))}
           </ul>
+          <p className="small">The dark tick is how often a word describes a typical molecule; a bar well past its tick is the telling signal.</p>
         </div>
       )}
       {model.data && (

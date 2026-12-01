@@ -12,12 +12,17 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 
-from scentient_api.config import Settings
+from scentient_api.config import REPO_ROOT, Settings
 from scentient_api.db import make_engine
 from scentient_api.loader import load_catalogue
 from scentient_api.main import create_app
+from scentient_api.ml import import_src
 
 FIXTURE_CSV = Path(__file__).parent / "fixtures" / "perfumes_sample.csv"
+PRICES_CSV = REPO_ROOT / "data" / "brand_prices.csv"
+FIXTURE_SIZE = sum(1 for _ in FIXTURE_CSV.open()) - 1
+
+import_src(Settings().src_dir)
 
 
 @pytest.fixture(scope="session")
@@ -28,7 +33,7 @@ def database_url(tmp_path_factory: pytest.TempPathFactory) -> str:
 @pytest.fixture(scope="session")
 def engine(database_url: str) -> Iterator[Engine]:
     eng = make_engine(database_url)
-    load_catalogue(eng, FIXTURE_CSV)
+    load_catalogue(eng, FIXTURE_CSV, PRICES_CSV)
     yield eng
     eng.dispose()
 

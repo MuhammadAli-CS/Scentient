@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://scentient:scentient@localhost:5432/scentient"
     src_dir: Path = REPO_ROOT / "src"
     models_dir: Path = REPO_ROOT / "models"
-    training_smiles_csv: Path = REPO_ROOT / "data" / "sample_smiles.csv"
+    odor_csv: Path = REPO_ROOT / "data" / "odor_molecules.csv"  # training molecules and their descriptors
     cache_enabled: bool = True
     cache_size: int = 2048
     cors_origins: list[str] = ["http://localhost:5173", "http://localhost:8080"]

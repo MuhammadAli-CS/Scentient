@@ -8,6 +8,8 @@ from scentient_api.cache import LRUCache
 from scentient_api.main import is_clone_house
 from scentient_api.ml import model_card, to_list
 
+from .conftest import FIXTURE_SIZE
+
 
 def test_lru_cache_hits_and_evicts() -> None:
     calls: list[int] = []
@@ -44,6 +46,7 @@ def test_disabled_cache_always_computes() -> None:
         ("creed", False),
         ("lattafa", True),
         ("armani", False),
+        ("giorgio-armani", False),
     ],
 )
 def test_is_clone_house(slug: str, expected: bool) -> None:
@@ -62,9 +65,14 @@ def test_model_card_hash_is_stable() -> None:
 
 def test_loader_built_schema(engine: Engine) -> None:
     with engine.connect() as conn:
-        assert conn.execute(text("SELECT count(*) FROM perfumes")).scalar() == 310
-        row = conn.execute(text("SELECT gender, notes_all, brand_search FROM perfumes WHERE slug = 'aventus'")).one()
+        assert conn.execute(text("SELECT count(*) FROM perfumes")).scalar() == FIXTURE_SIZE
+        row = conn.execute(
+            text(
+                "SELECT gender, notes_all, brand_search, usd_per_100ml, price_tier FROM perfumes WHERE slug = 'aventus'"
+            )
+        ).one()
     assert row.gender == "men" and "pineapple" in row.notes_all and row.brand_search == "creed"
+    assert row.usd_per_100ml == 450 and row.price_tier == "Luxury niche"
     names = {ix["name"] for ix in inspect(engine).get_indexes("perfumes")}
     assert {"ix_perfumes_gender", "ix_perfumes_rating_value", "ix_perfumes_rating_count"} <= names
     if engine.dialect.name == "postgresql":

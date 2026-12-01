@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useApi } from "../api/context";
-import type { ListParams } from "../api/client";
+import type { ListParams, PriceTier } from "../api/client";
 import { CardGrid, PerfumeCard } from "../components/PerfumeCard";
 import { ErrorBox, Loading } from "../components/Status";
 import { useAsync, useDebounced } from "../hooks/useAsync";
@@ -16,6 +16,7 @@ export function BrowsePage() {
   const [audience, setAudience] = useState<Audience | "">("");
   const [sort, setSort] = useState<Sort>("most_rated");
   const [minRating, setMinRating] = useState(3.5);
+  const [tier, setTier] = useState<PriceTier | "">("");
   const [page, setPage] = useState(1);
   const dNote = useDebounced(note);
   const dHouse = useDebounced(house);
@@ -24,13 +25,14 @@ export function BrowsePage() {
     note: dNote || undefined,
     house: dHouse || undefined,
     audience: audience || undefined,
+    tier: tier ? [tier] : undefined,
     sort,
     min_rating: minRating,
     min_ratings: 50,
     page,
     page_size: PAGE_SIZE,
   };
-  const { data, error, loading } = useAsync((s) => api.listPerfumes(params, s), [dNote, dHouse, audience, sort, minRating, page]);
+  const { data, error, loading } = useAsync((s) => api.listPerfumes(params, s), [dNote, dHouse, audience, tier, sort, minRating, page]);
   const reset = <T,>(set: (v: T) => void) => (v: T) => {
     set(v);
     setPage(1);
@@ -64,6 +66,18 @@ export function BrowsePage() {
             <option value="most_rated">Most rated</option>
             <option value="highest_rated">Highest rated</option>
             <option value="newest">Newest</option>
+            <option value="cheapest">Cheapest</option>
+          </select>
+        </label>
+        <label>
+          Price tier
+          <select value={tier} onChange={(e) => reset(setTier)(e.target.value as PriceTier | "")}>
+            <option value="">Any price</option>
+            {(["Budget", "Mid-range", "Designer", "Niche", "Luxury niche"] as const).map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
           </select>
         </label>
         <label>

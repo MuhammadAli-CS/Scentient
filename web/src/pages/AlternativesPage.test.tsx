@@ -9,7 +9,9 @@ import { AlternativesPage } from "./AlternativesPage";
 const cdnim = { ...aventus, id: 2, name: "Club De Nuit Intense Man", brand: "Armaf", brand_slug: "armaf" };
 const response: AlternativesResponse = {
   base: aventus,
-  results: [{ perfume: cdnim, similarity: 46.4, shared_notes: ["bergamot", "birch"] }],
+  results: [
+    { perfume: { ...cdnim, price: { usd_per_100ml: 40, tier: "Budget" } }, similarity: 46.4, shared_notes: ["bergamot", "birch"], saving_usd: 410 },
+  ],
 };
 
 function renderWith(overrides: Partial<ApiClient> = {}) {
@@ -34,7 +36,22 @@ describe("AlternativesPage", () => {
     const client = renderWith();
     expect(await screen.findByRole("link", { name: "Club De Nuit Intense Man" })).toBeInTheDocument();
     expect(screen.getByText("46% match")).toBeInTheDocument();
+    expect(screen.getByText("about $410 less")).toBeInTheDocument();
     expect(client.alternatives).toHaveBeenCalledWith(1, expect.objectContaining({ hide_same_house: true }), expect.any(AbortSignal));
+  });
+
+  it("sends the price filters", async () => {
+    const client = renderWith();
+    await screen.findByRole("link", { name: "Club De Nuit Intense Man" });
+    await userEvent.click(screen.getByLabelText("Cheaper than the original"));
+    await userEvent.selectOptions(screen.getByLabelText("Max price per 100 ml"), "50");
+    await vi.waitFor(() =>
+      expect(client.alternatives).toHaveBeenLastCalledWith(
+        1,
+        expect.objectContaining({ cheaper_only: true, max_price: 50 }),
+        expect.any(AbortSignal),
+      ),
+    );
   });
 
   it("refetches for another catalogue entry and for the clone filter", async () => {

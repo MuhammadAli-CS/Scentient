@@ -61,6 +61,11 @@ mark { background: none; color: var(--accent); font-weight: 600; }
 .bars { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 6px; }
 .bars li { display: grid; grid-template-columns: 6rem 1fr 3rem; gap: 10px; align-items: center; font-size: 0.9rem; }
 .bar { background: var(--panel); height: 12px; border-radius: 2px; overflow: hidden; }
+.bar { position: relative; }
 .bar span { display: block; height: 100%; background: var(--accent); }
+.bar i { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink); }
+.price { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; font-size: 0.84rem; color: var(--muted); margin: -4px 0 10px; }
+.price b { color: var(--ink); font-weight: 500; font-family: var(--mono); }
+.save { color: #2f6b3a; font-weight: 500; }
 .footnote { margin-top: 32px; }
 @media (max-width: 600px) { h1 { font-size: 1.9rem; } }

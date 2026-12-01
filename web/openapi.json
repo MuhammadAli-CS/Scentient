@@ -6,6 +6,18 @@
           "perfume": {
             "$ref": "#/components/schemas/PerfumeOut"
           },
+          "saving_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Estimated price difference per 100 ml when cheaper than the base",
+            "title": "Saving Usd"
+          },
           "shared_notes": {
             "items": {
               "type": "string"
@@ -22,7 +34,8 @@
         "required": [
           "perfume",
           "similarity",
-          "shared_notes"
+          "shared_notes",
+          "saving_usd"
         ],
         "title": "Alternative",
         "type": "object"
@@ -81,40 +94,28 @@
         "title": "Artifact",
         "type": "object"
       },
-      "ClassMetric": {
+      "DescriptorProbability": {
         "properties": {
-          "f1": {
-            "title": "F1",
-            "type": "number"
-          },
-          "support": {
-            "title": "Support",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "f1",
-          "support"
-        ],
-        "title": "ClassMetric",
-        "type": "object"
-      },
-      "ClassProbability": {
-        "properties": {
-          "family": {
-            "title": "Family",
+          "descriptor": {
+            "title": "Descriptor",
             "type": "string"
           },
           "probability": {
             "title": "Probability",
             "type": "number"
+          },
+          "typical": {
+            "description": "Share of training molecules with this descriptor (the base rate)",
+            "title": "Typical",
+            "type": "number"
           }
         },
         "required": [
-          "family",
-          "probability"
+          "descriptor",
+          "probability",
+          "typical"
         ],
-        "title": "ClassProbability",
+        "title": "DescriptorProbability",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -164,6 +165,24 @@
         "title": "Health",
         "type": "object"
       },
+      "LabelMetric": {
+        "properties": {
+          "auc": {
+            "title": "Auc",
+            "type": "number"
+          },
+          "molecules": {
+            "title": "Molecules",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "auc",
+          "molecules"
+        ],
+        "title": "LabelMetric",
+        "type": "object"
+      },
       "MatchHit": {
         "properties": {
           "id": {
@@ -192,44 +211,47 @@
           "artifact": {
             "$ref": "#/components/schemas/Artifact"
           },
-          "chance_accuracy": {
-            "title": "Chance Accuracy",
-            "type": "number"
-          },
-          "classifier": {
-            "title": "Classifier",
-            "type": "string"
-          },
-          "cv_accuracy": {
-            "title": "Cv Accuracy",
-            "type": "number"
-          },
           "cv_folds": {
             "title": "Cv Folds",
             "type": "integer"
           },
-          "n_classes": {
-            "title": "N Classes",
-            "type": "integer"
+          "macro_auc": {
+            "description": "Mean ROC AUC over all descriptors, out of fold",
+            "title": "Macro Auc",
+            "type": "number"
           },
-          "n_estimators": {
-            "title": "N Estimators",
-            "type": "integer"
+          "model": {
+            "title": "Model",
+            "type": "string"
           },
           "n_features": {
             "title": "N Features",
+            "type": "integer"
+          },
+          "n_labels": {
+            "title": "N Labels",
             "type": "integer"
           },
           "n_molecules": {
             "title": "N Molecules",
             "type": "integer"
           },
-          "per_class": {
+          "per_label": {
             "additionalProperties": {
-              "$ref": "#/components/schemas/ClassMetric"
+              "$ref": "#/components/schemas/LabelMetric"
             },
-            "title": "Per Class",
+            "title": "Per Label",
             "type": "object"
+          },
+          "top3_hit_rate": {
+            "description": "Share of molecules where a top-3 prediction is a true descriptor",
+            "title": "Top3 Hit Rate",
+            "type": "number"
+          },
+          "top3_hit_rate_baseline": {
+            "description": "Same, always guessing the three most common descriptors",
+            "title": "Top3 Hit Rate Baseline",
+            "type": "number"
           },
           "trained_at": {
             "title": "Trained At",
@@ -238,15 +260,15 @@
         },
         "required": [
           "trained_at",
-          "classifier",
-          "n_estimators",
+          "model",
           "n_molecules",
           "n_features",
-          "n_classes",
+          "n_labels",
           "cv_folds",
-          "cv_accuracy",
-          "chance_accuracy",
-          "per_class",
+          "macro_auc",
+          "top3_hit_rate",
+          "top3_hit_rate_baseline",
+          "per_label",
           "artifact"
         ],
         "title": "ModelMetrics",
@@ -318,6 +340,17 @@
           "notes": {
             "$ref": "#/components/schemas/Notes"
           },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Price"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "House-level estimate; null for houses without one"
+          },
           "rating_count": {
             "title": "Rating Count",
             "type": "integer"
@@ -359,7 +392,8 @@
           "rating_count",
           "year",
           "notes",
-          "accords"
+          "accords",
+          "price"
         ],
         "title": "PerfumeOut",
         "type": "object"
@@ -420,43 +454,75 @@
       },
       "PredictResponse": {
         "properties": {
-          "family": {
-            "description": "Most likely odor family",
-            "title": "Family",
-            "type": "string"
+          "descriptors": {
+            "description": "The 15 most likely descriptors, highest first",
+            "items": {
+              "$ref": "#/components/schemas/DescriptorProbability"
+            },
+            "title": "Descriptors",
+            "type": "array"
           },
-          "in_training_set": {
+          "known_descriptors": {
             "anyOf": [
               {
-                "type": "string"
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Name of the training molecule if this structure is one",
-            "title": "In Training Set"
-          },
-          "probabilities": {
-            "description": "All families, highest first",
-            "items": {
-              "$ref": "#/components/schemas/ClassProbability"
-            },
-            "title": "Probabilities",
-            "type": "array"
+            "description": "True descriptors if this molecule is in the training data, so the prediction isn't a fair test",
+            "title": "Known Descriptors"
           },
           "smiles": {
             "title": "Smiles",
             "type": "string"
+          },
+          "top_descriptors": {
+            "description": "The three most likely odor descriptors",
+            "items": {
+              "type": "string"
+            },
+            "title": "Top Descriptors",
+            "type": "array"
           }
         },
         "required": [
           "smiles",
-          "family",
-          "probabilities",
-          "in_training_set"
+          "top_descriptors",
+          "descriptors",
+          "known_descriptors"
         ],
         "title": "PredictResponse",
+        "type": "object"
+      },
+      "Price": {
+        "properties": {
+          "tier": {
+            "enum": [
+              "Budget",
+              "Mid-range",
+              "Designer",
+              "Niche",
+              "Luxury niche"
+            ],
+            "title": "Tier",
+            "type": "string"
+          },
+          "usd_per_100ml": {
+            "description": "Typical retail price per 100 ml for the house (an estimate)",
+            "title": "Usd Per 100Ml",
+            "type": "number"
+          }
+        },
+        "required": [
+          "usd_per_100ml",
+          "tier"
+        ],
+        "title": "Price",
         "type": "object"
       },
       "SearchHit": {
@@ -748,6 +814,53 @@
             }
           },
           {
+            "description": "Price tiers to include (repeatable)",
+            "in": "query",
+            "name": "tier",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "Budget",
+                      "Mid-range",
+                      "Designer",
+                      "Niche",
+                      "Luxury niche"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Price tiers to include (repeatable)",
+              "title": "Tier"
+            }
+          },
+          {
+            "description": "Max estimated USD per 100 ml",
+            "in": "query",
+            "name": "max_price",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Max estimated USD per 100 ml",
+              "title": "Max Price"
+            }
+          },
+          {
             "in": "query",
             "name": "sort",
             "required": false,
@@ -756,7 +869,8 @@
               "enum": [
                 "most_rated",
                 "highest_rated",
-                "newest"
+                "newest",
+                "cheapest"
               ],
               "title": "Sort",
               "type": "string"
@@ -963,6 +1077,37 @@
               "default": true,
               "title": "Hide Same House",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Only houses with a lower estimated price",
+            "in": "query",
+            "name": "cheaper_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only houses with a lower estimated price",
+              "title": "Cheaper Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Max estimated USD per 100 ml",
+            "in": "query",
+            "name": "max_price",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Max estimated USD per 100 ml",
+              "title": "Max Price"
             }
           },
           {

@@ -9,7 +9,6 @@ import json
 import logging
 import sys
 import threading
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -60,33 +59,33 @@ class Catalogue:
         res = self.finder.find_dupes(base_idx=pos, top_n=pool)
         if res is None or res.empty:
             return pd.DataFrame(columns=["id", "similarity"])
-        res = res.assign(id=self.ids[res["index"].to_numpy()], similarity=res["Similarity (%)"])
-        return res
+        return res.assign(id=self.ids[res["index"].to_numpy()], similarity=res["Similarity (%)"])
 
 
 class Predictor:
-    """The random-forest odor classifier from src/predict.py, loaded once."""
+    """The multi-label odor model from src/predict.py (138 descriptors), loaded once."""
 
-    def __init__(self, models_dir: Path, training_smiles_csv: Path | None = None) -> None:
-        from predict import load_artifacts, predict_smiles_proba
+    def __init__(self, models_dir: Path, odor_csv: Path | None = None) -> None:
+        from predict import load_model, predict_smiles_proba
 
-        self.models_dir = models_dir
-        load_artifacts(str(models_dir))  # unpickle scaler, model, encoder now
-        self._predict: Callable[..., pd.Series] = predict_smiles_proba
+        self.model_path = models_dir / "odor_model.pkl"
+        model = load_model(str(self.model_path))  # unpickle now, not on the first request
+        self.prevalence: dict[str, float] = dict(getattr(model, "prevalence", {}))
+        self._predict = predict_smiles_proba
         self._lock = threading.Lock()  # Mordred's calculator isn't documented as thread-safe
         self.predict("CCO")  # builds the Mordred calculator (slow) before traffic
-        self.training_set: dict[str, str] = {}
-        if training_smiles_csv and training_smiles_csv.exists():
-            from rdkit import Chem
-
-            for name, smi in pd.read_csv(training_smiles_csv)[["name", "smiles"]].itertuples(index=False):
-                mol = Chem.MolFromSmiles(smi)
-                if mol is not None:
-                    self.training_set[Chem.MolToSmiles(mol)] = name
+        self.training_set: dict[str, list[str]] = {}
+        if odor_csv and odor_csv.exists():
+            df = pd.read_csv(odor_csv, usecols=["nonStereoSMILES", "descriptors"])
+            for smi, desc in df.itertuples(index=False):
+                try:
+                    self.training_set[self.canonical(smi)] = str(desc).split(";")
+                except ValueError:
+                    continue
 
     def predict(self, smiles: str) -> pd.Series:
         with self._lock:
-            return self._predict(smiles, models_dir=str(self.models_dir))
+            return self._predict(smiles, model_path=str(self.model_path))
 
     @staticmethod
     def canonical(smiles: str) -> str:
@@ -97,14 +96,14 @@ class Predictor:
             raise ValueError(f"Invalid SMILES string: {smiles}")
         return str(Chem.MolToSmiles(mol))
 
-    def training_name(self, smiles: str) -> str | None:
+    def known_descriptors(self, smiles: str) -> list[str] | None:
         try:
             return self.training_set.get(self.canonical(smiles))
         except ValueError:
             return None
 
 
-ARTIFACT_FILES = ["odor_model.pkl", "scaler.pkl", "label_encoder.pkl", "clean_columns.json", "top_features.json"]
+ARTIFACT_FILES = ["odor_model.pkl", "metrics.json"]
 
 
 def model_card(models_dir: Path) -> dict[str, Any]:
@@ -126,13 +125,4 @@ def to_list(v: object) -> list[str]:
     return [n.strip() for n in str(v).split(",") if n.strip()]
 
 
-def json_default(o: object) -> object:
-    if isinstance(o, (np.integer,)):
-        return int(o)
-    if isinstance(o, (np.floating,)):
-        return float(o)
-    raise TypeError(type(o))
-
-
-__all__ = ["Catalogue", "Predictor", "import_src", "model_card", "to_list", "json_default"]
-log.debug("ml module loaded")
+__all__ = ["Catalogue", "Predictor", "import_src", "model_card", "to_list"]

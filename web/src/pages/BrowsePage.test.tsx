@@ -42,8 +42,12 @@ describe("BrowsePage", () => {
     await screen.findByRole("link", { name: "Perfume 2" });
     await userEvent.selectOptions(screen.getByLabelText("For"), "women");
     await userEvent.type(screen.getByLabelText("Contains note"), "oud");
+    await userEvent.selectOptions(screen.getByLabelText("Price tier"), "Budget");
     await vi.waitFor(() =>
-      expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ audience: "women", note: "oud", page: 1 }), expect.any(AbortSignal)),
+      expect(list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ audience: "women", note: "oud", tier: ["Budget"], page: 1 }),
+        expect.any(AbortSignal),
+      ),
     );
   });
 

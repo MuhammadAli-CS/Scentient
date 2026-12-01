@@ -1,13 +1,15 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from .conftest import FIXTURE_SIZE
+
 
 def test_health(client: TestClient) -> None:
     r = client.get("/health")
     assert r.status_code == 200
     body = r.json()
     assert body["status"] == "ok" and body["model_loaded"] is True
-    assert body["catalogue_size"] == 310
+    assert body["catalogue_size"] == FIXTURE_SIZE
 
 
 def test_request_id_is_generated_and_echoed(client: TestClient) -> None:
@@ -26,7 +28,7 @@ class TestPerfumes:
         body = client.get("/perfumes", params={"page_size": 5}).json()
         counts = [p["rating_count"] for p in body["items"]]
         assert counts == sorted(counts, reverse=True)
-        assert body["total"] == 310 and body["pages"] == 62
+        assert body["total"] == FIXTURE_SIZE and body["pages"] == -(-FIXTURE_SIZE // 5)
 
     def test_pagination_does_not_overlap(self, client: TestClient) -> None:
         a = client.get("/perfumes", params={"page": 1, "page_size": 10}).json()["items"]
@@ -57,8 +59,18 @@ class TestPerfumes:
         assert client.get("/perfumes", params=params).status_code == 422
 
     def test_get_one_and_404(self, client: TestClient, ids: dict[str, int]) -> None:
-        assert client.get(f"/perfumes/{ids['aventus']}").json()["name"] == "Aventus"
+        body = client.get(f"/perfumes/{ids['aventus']}").json()
+        assert body["name"] == "Aventus"
+        assert body["price"] == {"usd_per_100ml": 450.0, "tier": "Luxury niche"}
         assert client.get("/perfumes/999999").status_code == 404
+
+    def test_price_filters_and_cheapest_sort(self, client: TestClient) -> None:
+        items = client.get("/perfumes", params={"tier": ["Budget", "Mid-range"], "page_size": 100}).json()["items"]
+        assert items and all(p["price"]["tier"] in {"Budget", "Mid-range"} for p in items)
+        items = client.get("/perfumes", params={"max_price": 60, "sort": "cheapest", "page_size": 50}).json()["items"]
+        prices = [p["price"]["usd_per_100ml"] for p in items]
+        assert prices and max(prices) <= 60 and prices == sorted(prices)
+        assert client.get("/perfumes", params={"tier": "Cheap"}).status_code == 422
 
 
 class TestMatch:
@@ -137,32 +149,47 @@ class TestAlternatives:
             for r in body["results"]
         )
 
+    def test_cheaper_only_reports_savings(self, client: TestClient, ids: dict[str, int]) -> None:
+        body = client.get(
+            f"/perfumes/{ids['aventus']}/alternatives", params={"cheaper_only": True, "min_ratings": 0, "limit": 20}
+        ).json()
+        base_usd = body["base"]["price"]["usd_per_100ml"]
+        assert body["results"]
+        for r in body["results"]:
+            usd = r["perfume"]["price"]["usd_per_100ml"]
+            assert usd < base_usd and r["saving_usd"] == pytest.approx(base_usd - usd)
+
+    def test_max_price(self, client: TestClient, ids: dict[str, int]) -> None:
+        body = client.get(f"/perfumes/{ids['br540']}/alternatives", params={"max_price": 50, "min_ratings": 0}).json()
+        assert body["results"] and all(r["perfume"]["price"]["usd_per_100ml"] <= 50 for r in body["results"])
+
     def test_unknown_perfume_is_404(self, client: TestClient) -> None:
         assert client.get("/perfumes/999999/alternatives").status_code == 404
 
 
 class TestPredict:
-    def test_vanillin_is_sweet(self, client: TestClient) -> None:
+    def test_vanillin_smells_of_vanilla(self, client: TestClient) -> None:
         r = client.post("/predict", json={"smiles": "COc1cc(C=O)ccc1O"})
         assert r.status_code == 200
         body = r.json()
-        assert body["family"] == "sweet"
-        probs = [p["probability"] for p in body["probabilities"]]
-        assert probs == sorted(probs, reverse=True) and abs(sum(probs) - 1) < 1e-3
-        assert len(probs) == 11
-        assert body["in_training_set"] == "Vanillin"
+        assert "vanilla" in body["top_descriptors"] and len(body["top_descriptors"]) == 3
+        probs = [d["probability"] for d in body["descriptors"]]
+        assert len(probs) == 15 and probs == sorted(probs, reverse=True) and all(0 <= p <= 1 for p in probs)
+        assert all(0 < d["typical"] < 1 for d in body["descriptors"])
+        assert "vanilla" in body["known_descriptors"]  # vanillin is in the training data
 
     def test_equivalent_smiles_share_a_cache_entry(self, client: TestClient) -> None:
         before = client.get("/metrics").json()["caches"]["predict"]
         a = client.post("/predict", json={"smiles": "OCCc1ccccc1"}).json()
         b = client.post("/predict", json={"smiles": "c1ccc(CCO)cc1"}).json()  # same molecule, different SMILES
         after = client.get("/metrics").json()["caches"]["predict"]
-        assert a["probabilities"] == b["probabilities"]
+        assert a["descriptors"] == b["descriptors"]
         assert after["hits"] == before["hits"] + 1
 
     def test_unseen_molecule(self, client: TestClient) -> None:
         body = client.post("/predict", json={"smiles": "CCOC(=O)/C=C/c1ccccc1"}).json()  # ethyl cinnamate
-        assert body["in_training_set"] is None and body["family"]
+        assert body["known_descriptors"] is None
+        assert {"balsamic", "sweet", "fruity"} & set(body["top_descriptors"])
 
     @pytest.mark.parametrize(
         "payload",
@@ -184,8 +211,8 @@ class TestPredict:
 
 def test_model_metrics_include_artifact_hash(client: TestClient) -> None:
     body = client.get("/model/metrics").json()
-    assert body["cv_accuracy"] == pytest.approx(0.6344)
-    assert body["n_classes"] == 11 and len(body["per_class"]) == 11
+    assert body["macro_auc"] == pytest.approx(0.8658) and body["top3_hit_rate"] == pytest.approx(0.8832)
+    assert body["n_labels"] == 138 and len(body["per_label"]) == 138 and body["n_molecules"] == 4983
     assert len(body["artifact"]["sha256"]) == 16 and "odor_model.pkl" in body["artifact"]["files"]
 
 

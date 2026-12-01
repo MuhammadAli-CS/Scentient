@@ -167,6 +167,11 @@ export interface components {
         /** Alternative */
         Alternative: {
             perfume: components["schemas"]["PerfumeOut"];
+            /**
+             * Saving Usd
+             * @description Estimated price difference per 100 ml when cheaper than the base
+             */
+            saving_usd: number | null;
             /** Shared Notes */
             shared_notes: string[];
             /**
@@ -195,19 +200,17 @@ export interface components {
             /** Trained At */
             trained_at: string | null;
         };
-        /** ClassMetric */
-        ClassMetric: {
-            /** F1 */
-            f1: number;
-            /** Support */
-            support: number;
-        };
-        /** ClassProbability */
-        ClassProbability: {
-            /** Family */
-            family: string;
+        /** DescriptorProbability */
+        DescriptorProbability: {
+            /** Descriptor */
+            descriptor: string;
             /** Probability */
             probability: number;
+            /**
+             * Typical
+             * @description Share of training molecules with this descriptor (the base rate)
+             */
+            typical: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -230,6 +233,13 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** LabelMetric */
+        LabelMetric: {
+            /** Auc */
+            auc: number;
+            /** Molecules */
+            molecules: number;
+        };
         /** MatchHit */
         MatchHit: {
             /** Id */
@@ -242,26 +252,35 @@ export interface components {
         /** ModelMetrics */
         ModelMetrics: {
             artifact: components["schemas"]["Artifact"];
-            /** Chance Accuracy */
-            chance_accuracy: number;
-            /** Classifier */
-            classifier: string;
-            /** Cv Accuracy */
-            cv_accuracy: number;
             /** Cv Folds */
             cv_folds: number;
-            /** N Classes */
-            n_classes: number;
-            /** N Estimators */
-            n_estimators: number;
+            /**
+             * Macro Auc
+             * @description Mean ROC AUC over all descriptors, out of fold
+             */
+            macro_auc: number;
+            /** Model */
+            model: string;
             /** N Features */
             n_features: number;
+            /** N Labels */
+            n_labels: number;
             /** N Molecules */
             n_molecules: number;
-            /** Per Class */
-            per_class: {
-                [key: string]: components["schemas"]["ClassMetric"];
+            /** Per Label */
+            per_label: {
+                [key: string]: components["schemas"]["LabelMetric"];
             };
+            /**
+             * Top3 Hit Rate
+             * @description Share of molecules where a top-3 prediction is a true descriptor
+             */
+            top3_hit_rate: number;
+            /**
+             * Top3 Hit Rate Baseline
+             * @description Same, always guessing the three most common descriptors
+             */
+            top3_hit_rate_baseline: number;
             /** Trained At */
             trained_at: string;
         };
@@ -295,6 +314,8 @@ export interface components {
              */
             name: string;
             notes: components["schemas"]["Notes"];
+            /** @description House-level estimate; null for houses without one */
+            price: components["schemas"]["Price"] | null;
             /** Rating Count */
             rating_count: number;
             /** Rating Value */
@@ -333,22 +354,35 @@ export interface components {
         /** PredictResponse */
         PredictResponse: {
             /**
-             * Family
-             * @description Most likely odor family
+             * Descriptors
+             * @description The 15 most likely descriptors, highest first
              */
-            family: string;
+            descriptors: components["schemas"]["DescriptorProbability"][];
             /**
-             * In Training Set
-             * @description Name of the training molecule if this structure is one
+             * Known Descriptors
+             * @description True descriptors if this molecule is in the training data, so the prediction isn't a fair test
              */
-            in_training_set: string | null;
-            /**
-             * Probabilities
-             * @description All families, highest first
-             */
-            probabilities: components["schemas"]["ClassProbability"][];
+            known_descriptors: string[] | null;
             /** Smiles */
             smiles: string;
+            /**
+             * Top Descriptors
+             * @description The three most likely odor descriptors
+             */
+            top_descriptors: string[];
+        };
+        /** Price */
+        Price: {
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "Budget" | "Mid-range" | "Designer" | "Niche" | "Luxury niche";
+            /**
+             * Usd Per 100Ml
+             * @description Typical retail price per 100 ml for the house (an estimate)
+             */
+            usd_per_100ml: number;
         };
         /** SearchHit */
         SearchHit: {
@@ -478,7 +512,11 @@ export interface operations {
                 /** @description Minimum number of ratings */
                 min_ratings?: number;
                 audience?: ("women" | "men" | "unisex") | null;
-                sort?: "most_rated" | "highest_rated" | "newest";
+                /** @description Price tiers to include (repeatable) */
+                tier?: ("Budget" | "Mid-range" | "Designer" | "Niche" | "Luxury niche")[] | null;
+                /** @description Max estimated USD per 100 ml */
+                max_price?: number | null;
+                sort?: "most_rated" | "highest_rated" | "newest" | "cheapest";
                 page?: number;
                 page_size?: number;
             };
@@ -584,6 +622,10 @@ export interface operations {
                 limit?: number;
                 clones_only?: boolean;
                 hide_same_house?: boolean;
+                /** @description Only houses with a lower estimated price */
+                cheaper_only?: boolean;
+                /** @description Max estimated USD per 100 ml */
+                max_price?: number | null;
                 min_ratings?: number;
             };
             header?: never;

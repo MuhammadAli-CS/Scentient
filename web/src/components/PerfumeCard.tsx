@@ -17,7 +17,36 @@ function NoteList({ notes, highlight }: { notes: string[]; highlight?: Set<strin
   );
 }
 
-export function PerfumeCard({ perfume, aside, highlight }: { perfume: Perfume; aside?: ReactNode; highlight?: Set<string> }) {
+function PriceLine({ perfume, saving }: { perfume: Perfume; saving?: number | null }) {
+  const q = encodeURIComponent(`${perfume.brand} ${perfume.name} perfume`);
+  return (
+    <p className="price">
+      {perfume.price ? (
+        <span>
+          ~<b>${Math.round(perfume.price.usd_per_100ml)}</b> per 100 ml · {perfume.price.tier}
+        </span>
+      ) : (
+        <span>Price not estimated</span>
+      )}
+      {saving ? <span className="save">about ${Math.round(saving)} less</span> : null}
+      <a href={`https://www.google.com/search?tbm=shop&q=${q}`} target="_blank" rel="noreferrer">
+        Check prices
+      </a>
+    </p>
+  );
+}
+
+export function PerfumeCard({
+  perfume,
+  aside,
+  highlight,
+  saving,
+}: {
+  perfume: Perfume;
+  aside?: ReactNode;
+  highlight?: Set<string>;
+  saving?: number | null;
+}) {
   const p = perfume;
   return (
     <article className="card">
@@ -37,6 +66,7 @@ export function PerfumeCard({ perfume, aside, highlight }: { perfume: Perfume; a
         {p.brand}
         {p.year ? ` · ${p.year}` : ""} · {p.gender[0]?.toUpperCase() + p.gender.slice(1)}
       </p>
+      <PriceLine perfume={p} saving={saving} />
       <dl className="notes">
         <dt>Top</dt>
         <dd>

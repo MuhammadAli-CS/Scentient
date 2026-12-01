@@ -25,7 +25,7 @@ from .schemas import (
     Alternative,
     AlternativesResponse,
     Audience,
-    ClassProbability,
+    DescriptorProbability,
     Health,
     MatchHit,
     ModelMetrics,
@@ -34,35 +34,14 @@ from .schemas import (
     PerfumePage,
     PredictRequest,
     PredictResponse,
+    Price,
+    PriceTier,
     SearchHit,
     SearchResponse,
     ServiceMetrics,
 )
 
 log = logging.getLogger("scentient.api")
-
-CLONE_HOUSES = (
-    "lattafa",
-    "armaf",
-    "afnan",
-    "fragrance world",
-    "maison alhambra",
-    "zara",
-    "paris corner",
-    "alexandria fragrances",
-    "dua fragrances",
-    "la rive",
-    "orientica",
-    "french avenue",
-    "rayhaan",
-    "emper",
-    "ard al zaafaran",
-    "khadlaj",
-    "sapil",
-    "in the box",
-    "flavia",
-    "parfums vintage",
-)
 
 
 @dataclass
@@ -85,8 +64,15 @@ def display(slug: object) -> str:
 
 
 def is_clone_house(brand_slug: str) -> bool:
-    b = brand_slug.lower().replace("-", " ")
-    return any(b == h or b.startswith(h + " ") for h in CLONE_HOUSES)
+    from dupe_finder import is_clone_house as src_is_clone_house  # src/ is importable once the app starts
+
+    return bool(src_is_clone_house(brand_slug))
+
+
+def price_of(usd: object, tier: object) -> Price | None:
+    if usd is None or not isinstance(tier, str) or (isinstance(usd, float) and math.isnan(usd)):
+        return None
+    return Price(usd_per_100ml=float(usd), tier=tier)  # type: ignore[arg-type]
 
 
 def perfume_from_row(r: Perfume) -> PerfumeOut:
@@ -103,6 +89,7 @@ def perfume_from_row(r: Perfume) -> PerfumeOut:
         year=r.year,
         notes=Notes(top=to_list(r.top_notes), middle=to_list(r.middle_notes), base=to_list(r.base_notes)),
         accords=[a for a in (r.accord1, r.accord2, r.accord3, r.accord4, r.accord5) if a],
+        price=price_of(r.usd_per_100ml, r.price_tier),
     )
 
 
@@ -123,6 +110,7 @@ def perfumes_from_frame(catalogue: Catalogue) -> dict[int, PerfumeOut]:
             year=None if year is None or (isinstance(year, float) and math.isnan(year)) else int(year),
             notes=Notes(top=to_list(row["Top"]), middle=to_list(row["Middle"]), base=to_list(row["Base"])),
             accords=[a for a in (row[f"mainaccord{i}"] for i in range(1, 6)) if isinstance(a, str) and a],
+            price=price_of(row["usd_per_100ml"], row["tier"]),
         )
     return out
 
@@ -141,7 +129,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with sessions() as s:
             frame = catalogue_frame(s)
         catalogue = Catalogue(frame)
-        predictor = Predictor(settings.models_dir, settings.training_smiles_csv)
+        predictor = Predictor(settings.models_dir, settings.odor_csv)
         app.state.ctx = AppState(
             settings=settings,
             sessions=sessions,
@@ -223,7 +211,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         min_rating: Annotated[float, Query(ge=0, le=5)] = 0.0,
         min_ratings: Annotated[int, Query(ge=0, description="Minimum number of ratings")] = 0,
         audience: Audience | None = None,
-        sort: Literal["most_rated", "highest_rated", "newest"] = "most_rated",
+        tier: Annotated[list[PriceTier] | None, Query(description="Price tiers to include (repeatable)")] = None,
+        max_price: Annotated[float | None, Query(gt=0, description="Max estimated USD per 100 ml")] = None,
+        sort: Literal["most_rated", "highest_rated", "newest", "cheapest"] = "most_rated",
         page: Annotated[int, Query(ge=1)] = 1,
         page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     ) -> PerfumePage:
@@ -234,10 +224,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             conds.append(Perfume.brand_search.ilike(f"%{house.strip().lower().replace('-', ' ')}%"))
         if audience:
             conds.append(Perfume.gender == audience)
+        if tier:
+            conds.append(Perfume.price_tier.in_(tier))
+        if max_price is not None:
+            conds.append(Perfume.usd_per_100ml <= max_price)
         orders: dict[str, list[Any]] = {
             "most_rated": [Perfume.rating_count.desc(), Perfume.id],
             "highest_rated": [Perfume.rating_value.desc(), Perfume.rating_count.desc(), Perfume.id],
             "newest": [Perfume.year.desc().nulls_last(), Perfume.rating_count.desc(), Perfume.id],
+            "cheapest": [Perfume.usd_per_100ml.asc().nulls_last(), Perfume.rating_count.desc(), Perfume.id],
         }
         order = orders[sort]
         with c.sessions() as s:
@@ -307,6 +302,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         limit: Annotated[int, Query(ge=1, le=50)] = 12,
         clones_only: bool = False,
         hide_same_house: bool = True,
+        cheaper_only: Annotated[bool, Query(description="Only houses with a lower estimated price")] = False,
+        max_price: Annotated[float | None, Query(gt=0, description="Max estimated USD per 100 ml")] = None,
         min_ratings: Annotated[int, Query(ge=0)] = 10,
     ) -> AlternativesResponse:
         if perfume_id not in c.catalogue.pos_by_id:
@@ -314,6 +311,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ranked = c.alternatives_cache.get_or_compute(perfume_id, lambda: c.catalogue.alternatives(perfume_id))
         base = c.perfumes[perfume_id]
         base_notes = {n.lower() for n in base.notes.top + base.notes.middle + base.notes.base}
+        base_usd = base.price.usd_per_100ml if base.price else None
         results = []
         for pid, sim in zip(ranked["id"].to_numpy(), ranked["similarity"].to_numpy(), strict=True):
             p = c.perfumes[int(pid)]
@@ -321,8 +319,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 continue
             if clones_only and not is_clone_house(p.brand_slug):
                 continue
+            usd = p.price.usd_per_100ml if p.price else None
+            if cheaper_only and (usd is None or base_usd is None or usd >= base_usd):
+                continue
+            if max_price is not None and (usd is None or usd > max_price):
+                continue
             shared = sorted({n.lower() for n in p.notes.top + p.notes.middle + p.notes.base} & base_notes)
-            results.append(Alternative(perfume=p, similarity=float(np.round(sim, 2)), shared_notes=shared))
+            saving = round(base_usd - usd, 2) if usd is not None and base_usd is not None and usd < base_usd else None
+            results.append(
+                Alternative(perfume=p, similarity=float(np.round(sim, 2)), shared_notes=shared, saving_usd=saving)
+            )
             if len(results) == limit:
                 break
         return AlternativesResponse(base=base, results=results)
@@ -340,11 +346,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             proba = c.predict_cache.get_or_compute(key, lambda: c.predictor.predict(body.smiles))
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
+        top = proba.head(15)
         return PredictResponse(
             smiles=body.smiles,
-            family=str(proba.index[0]),
-            probabilities=[ClassProbability(family=str(k), probability=round(float(v), 4)) for k, v in proba.items()],
-            in_training_set=c.predictor.training_name(body.smiles),
+            top_descriptors=[str(k) for k in top.index[:3]],
+            descriptors=[
+                DescriptorProbability(
+                    descriptor=str(k), probability=round(float(v), 4), typical=c.predictor.prevalence.get(str(k), 0.0)
+                )
+                for k, v in top.items()
+            ],
+            known_descriptors=c.predictor.known_descriptors(body.smiles),
         )
 
     @app.get("/model/metrics", response_model=ModelMetrics, tags=["odor model"])

@@ -13,6 +13,7 @@ export const aventus: Perfume = {
   year: 2010,
   notes: { top: ["bergamot", "pineapple"], middle: ["birch", "patchouli"], base: ["musk", "oak moss"] },
   accords: ["fruity", "leather"],
+  price: { usd_per_100ml: 450, tier: "Luxury niche" },
 };
 
 export const searchResponse: SearchResponse = {
@@ -25,11 +26,12 @@ export const searchResponse: SearchResponse = {
 
 export const vanillin: PredictResponse = {
   smiles: "COc1cc(C=O)ccc1O",
-  family: "sweet",
-  in_training_set: "Vanillin",
-  probabilities: [
-    { family: "sweet", probability: 0.83 },
-    { family: "woody", probability: 0.04 },
+  top_descriptors: ["vanilla", "sweet", "phenolic"],
+  known_descriptors: ["vanilla", "sweet", "creamy"],
+  descriptors: [
+    { descriptor: "vanilla", probability: 0.92, typical: 0.03 },
+    { descriptor: "sweet", probability: 0.84, typical: 0.29 },
+    { descriptor: "phenolic", probability: 0.53, typical: 0.04 },
   ],
 };
 

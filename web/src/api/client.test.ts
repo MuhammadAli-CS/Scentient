@@ -39,7 +39,7 @@ describe("createClient", () => {
 
   it("POSTs JSON to /predict", async () => {
     const { api, fetchImpl } = clientWith(jsonResponse(vanillin));
-    await expect(api.predict("COc1cc(C=O)ccc1O")).resolves.toMatchObject({ family: "sweet" });
+    await expect(api.predict("COc1cc(C=O)ccc1O")).resolves.toMatchObject({ top_descriptors: ["vanilla", "sweet", "phenolic"] });
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/predict");
     expect(init.method).toBe("POST");
@@ -70,7 +70,7 @@ describe("createClient", () => {
     expect(fetchImpl).toHaveBeenLastCalledWith("/api/perfumes/match?q=dior+savage&limit=3", expect.anything());
     await api.alternatives(42, { clones_only: true, limit: 5 });
     expect(fetchImpl).toHaveBeenLastCalledWith("/api/perfumes/42/alternatives?clones_only=true&limit=5", expect.anything());
-    await api.listPerfumes({ note: "oud", page: 1 });
-    expect(fetchImpl).toHaveBeenLastCalledWith("/api/perfumes?note=oud&page=1", expect.anything());
+    await api.listPerfumes({ note: "oud", page: 1, tier: ["Budget", "Niche"] });
+    expect(fetchImpl).toHaveBeenLastCalledWith("/api/perfumes?note=oud&page=1&tier=Budget&tier=Niche", expect.anything());
   });
 });

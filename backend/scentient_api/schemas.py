@@ -3,12 +3,18 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 Audience = Literal["women", "men", "unisex"]
+PriceTier = Literal["Budget", "Mid-range", "Designer", "Niche", "Luxury niche"]
 
 
 class Notes(BaseModel):
     top: list[str]
     middle: list[str]
     base: list[str]
+
+
+class Price(BaseModel):
+    usd_per_100ml: float = Field(description="Typical retail price per 100 ml for the house (an estimate)")
+    tier: PriceTier
 
 
 class PerfumeOut(BaseModel):
@@ -24,6 +30,7 @@ class PerfumeOut(BaseModel):
     year: int | None
     notes: Notes
     accords: list[str]
+    price: Price | None = Field(description="House-level estimate; null for houses without one")
 
 
 class PerfumePage(BaseModel):
@@ -48,6 +55,7 @@ class Alternative(BaseModel):
     perfume: PerfumeOut
     similarity: float = Field(description="Dupe-finder similarity in percent, capped at 100")
     shared_notes: list[str]
+    saving_usd: float | None = Field(description="Estimated price difference per 100 ml when cheaper than the base")
 
 
 class AlternativesResponse(BaseModel):
@@ -76,21 +84,24 @@ class PredictRequest(BaseModel):
         return v
 
 
-class ClassProbability(BaseModel):
-    family: str
+class DescriptorProbability(BaseModel):
+    descriptor: str
     probability: float
+    typical: float = Field(description="Share of training molecules with this descriptor (the base rate)")
 
 
 class PredictResponse(BaseModel):
     smiles: str
-    family: str = Field(description="Most likely odor family")
-    probabilities: list[ClassProbability] = Field(description="All families, highest first")
-    in_training_set: str | None = Field(description="Name of the training molecule if this structure is one")
+    top_descriptors: list[str] = Field(description="The three most likely odor descriptors")
+    descriptors: list[DescriptorProbability] = Field(description="The 15 most likely descriptors, highest first")
+    known_descriptors: list[str] | None = Field(
+        description="True descriptors if this molecule is in the training data, so the prediction isn't a fair test"
+    )
 
 
-class ClassMetric(BaseModel):
-    f1: float
-    support: int
+class LabelMetric(BaseModel):
+    auc: float
+    molecules: int
 
 
 class Artifact(BaseModel):
@@ -101,15 +112,15 @@ class Artifact(BaseModel):
 
 class ModelMetrics(BaseModel):
     trained_at: str
-    classifier: str
-    n_estimators: int
+    model: str
     n_molecules: int
     n_features: int
-    n_classes: int
+    n_labels: int
     cv_folds: int
-    cv_accuracy: float
-    chance_accuracy: float
-    per_class: dict[str, ClassMetric]
+    macro_auc: float = Field(description="Mean ROC AUC over all descriptors, out of fold")
+    top3_hit_rate: float = Field(description="Share of molecules where a top-3 prediction is a true descriptor")
+    top3_hit_rate_baseline: float = Field(description="Same, always guessing the three most common descriptors")
+    per_label: dict[str, LabelMetric]
     artifact: Artifact
 
 

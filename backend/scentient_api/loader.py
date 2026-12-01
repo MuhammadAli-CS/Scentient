@@ -20,8 +20,16 @@ def _clean(v: object) -> str | None:
     return s or None
 
 
-def read_catalogue_csv(path: Path) -> pd.DataFrame:
-    df = pd.read_csv(path, sep=";")
+def _price(v: object) -> float | None:
+    if v is None or (isinstance(v, float) and math.isnan(v)):
+        return None
+    return float(v)  # type: ignore[arg-type]
+
+
+def read_catalogue_csv(path: Path, prices_csv: Path | None = None) -> pd.DataFrame:
+    df = pd.read_csv(path, sep=";", low_memory=False)
+    if prices_csv is not None and prices_csv.exists():
+        df = df.merge(pd.read_csv(prices_csv), on="Brand", how="left")
     df["Rating Value"] = pd.to_numeric(df["Rating Value"].astype(str).str.replace(",", "."), errors="coerce").fillna(
         0.0
     )
@@ -30,9 +38,9 @@ def read_catalogue_csv(path: Path) -> pd.DataFrame:
     return df.drop_duplicates("url").reset_index(drop=True)
 
 
-def load_catalogue(engine: Engine, csv_path: Path, replace: bool = True) -> int:
-    """Create the schema, load every row, and add indexes. Returns the number of perfumes loaded."""
-    df = read_catalogue_csv(csv_path)
+def load_catalogue(engine: Engine, csv_path: Path, prices_csv: Path | None = None, replace: bool = True) -> int:
+    """Create the schema, load every row (with house price estimates), and add indexes. Returns the row count."""
+    df = read_catalogue_csv(csv_path, prices_csv)
     if replace:
         Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
@@ -60,6 +68,8 @@ def load_catalogue(engine: Engine, csv_path: Path, replace: bool = True) -> int:
                 "perfumer1": _clean(get("Perfumer1")),
                 "perfumer2": _clean(get("Perfumer2")),
                 **{f"accord{i}": _clean(get(f"mainaccord{i}")) for i in range(1, 6)},
+                "usd_per_100ml": _price(get("usd_per_100ml")),
+                "price_tier": _clean(get("tier")),
             }
         )
 

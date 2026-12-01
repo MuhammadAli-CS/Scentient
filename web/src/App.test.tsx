@@ -15,7 +15,7 @@ describe("App", () => {
         </MemoryRouter>
       </ApiProvider>,
     );
-    expect(screen.getByRole("heading", { name: "Predict an odor from structure" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Predict how a molecule smells" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Odor predictor" })).toHaveClass("active");
   });
 

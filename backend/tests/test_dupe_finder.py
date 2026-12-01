@@ -7,7 +7,7 @@ from scentient_api.config import Settings
 from scentient_api.ml import import_src
 
 import_src(Settings().src_dir)
-from dupe_finder import DUPE_BRANDS, DupeFinder  # noqa: E402
+from dupe_finder import DupeFinder, is_clone_house  # noqa: E402
 
 
 def catalogue(rows: list[dict[str, str]]) -> pd.DataFrame:
@@ -131,7 +131,7 @@ def reference_find_dupes(finder: DupeFinder, idx: int, top_n: int) -> pd.DataFra
         brand_a, brand_b = str(base["Brand"]).strip().lower(), str(row["Brand"]).strip().lower()
         if brand_b == brand_a:
             sim *= 0.9
-        elif brand_b in DUPE_BRANDS:
+        elif is_clone_house(brand_b):
             sim *= 1.08
         if row["Gender"] == base["Gender"]:
             sim *= 1.05

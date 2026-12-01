@@ -53,6 +53,8 @@ psycopg==3.3.9
     # via -r requirements.in
 psycopg-binary==3.3.9
     # via psycopg
+pyarrow==26.0.1
+    # via -r requirements.in
 pydantic==2.14.4
     # via
     #   fastapi

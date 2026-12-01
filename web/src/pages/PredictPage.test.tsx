@@ -10,7 +10,7 @@ function renderWith(predict: ApiClient["predict"]) {
   const client = {
     predict,
     modelMetrics: vi.fn().mockResolvedValue({
-      n_molecules: 93, cv_accuracy: 0.6344, chance_accuracy: 0.0909, trained_at: "2026-11-25", artifact: { sha256: "60748720aa746389" },
+      n_molecules: 4983, top3_hit_rate: 0.8832, top3_hit_rate_baseline: 0.6336, trained_at: "2026-11-29", artifact: { sha256: "abc" },
     }),
   } as unknown as ApiClient;
   return render(
@@ -21,14 +21,14 @@ function renderWith(predict: ApiClient["predict"]) {
 }
 
 describe("PredictPage", () => {
-  it("shows the predicted family and probabilities", async () => {
+  it("shows the top descriptors, their probabilities and the training labels", async () => {
     const predict = vi.fn().mockResolvedValue(vanillin);
     renderWith(predict);
     await userEvent.click(screen.getByRole("button", { name: "Predict" }));
-    expect(await screen.findByText("sweet", { selector: ".verdict" })).toBeInTheDocument();
-    expect(screen.getByText(/This is Vanillin/)).toBeInTheDocument();
-    expect(screen.getByText("83%")).toBeInTheDocument();
-    expect(await screen.findByText(/63% cross-validated accuracy/)).toBeInTheDocument();
+    expect(await screen.findByText("vanilla, sweet, phenolic", { selector: ".verdict" })).toBeInTheDocument();
+    expect(screen.getByText(/in the training data, described as: vanilla, sweet, creamy/)).toBeInTheDocument();
+    expect(screen.getByText("92%")).toBeInTheDocument();
+    expect(await screen.findByText(/learned from 4,983 odorants; for 88%/)).toBeInTheDocument();
   });
 
   it("shows the API's message for an invalid SMILES", async () => {

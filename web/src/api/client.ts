@@ -9,6 +9,7 @@ export type MatchHit = Schemas["MatchHit"];
 export type PredictResponse = Schemas["PredictResponse"];
 export type ModelMetrics = Schemas["ModelMetrics"];
 export type Health = Schemas["Health"];
+export type PriceTier = Schemas["Price"]["tier"];
 
 type QueryOf<P extends keyof paths> = paths[P] extends { get: { parameters: { query?: infer Q } } } ? Q : never;
 export type ListParams = NonNullable<QueryOf<"/perfumes">>;
@@ -48,7 +49,8 @@ export function toQuery(params: object): string {
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
     if (v === undefined || v === null || v === "") continue;
-    q.set(k, String(v));
+    if (Array.isArray(v)) v.forEach((item) => q.append(k, String(item)));
+    else q.set(k, String(v));
   }
   const s = q.toString();
   return s ? `?${s}` : "";

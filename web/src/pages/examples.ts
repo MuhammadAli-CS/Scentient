@@ -16,5 +16,6 @@ export const MOLECULES: Record<string, string> = {
   Vanillin: "COc1cc(C=O)ccc1O",
   Limonene: "CC1=CCC(CC1)C(=C)C",
   Menthol: "CC(C)C1CCC(C)CC1O",
-  "Ethyl cinnamate": "CCOC(=O)/C=C/c1ccccc1",
+  Ambroxan: "CC1(C)CCCC2(C)C1CCC1(C)OCCC12",
+  "Ethyl cinnamate (unseen)": "CCOC(=O)/C=C/c1ccccc1",
 };

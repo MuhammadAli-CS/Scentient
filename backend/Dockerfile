@@ -15,7 +15,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 
 COPY src/ src/
 COPY models/ models/
-COPY data/sample_smiles.csv data/fragrantica_cleaned.csv data/
+COPY data/perfumes.csv data/brand_prices.csv data/odor_molecules.csv data/
 COPY backend/scentient_api/ backend/scentient_api/
 COPY backend/scripts/ backend/scripts/
 
@@ -25,7 +25,7 @@ WORKDIR /app/backend
 
 ENV SCENTIENT_SRC_DIR=/app/src \
     SCENTIENT_MODELS_DIR=/app/models \
-    SCENTIENT_TRAINING_SMILES_CSV=/app/data/sample_smiles.csv \
+    SCENTIENT_ODOR_CSV=/app/data/odor_molecules.csv \
     WEB_CONCURRENCY=2 \
     PORT=8000
 

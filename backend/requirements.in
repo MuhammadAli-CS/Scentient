@@ -13,3 +13,4 @@ rapidfuzz
 rdkit
 mordredcommunity
 networkx
+pyarrow               # the odor model pickle holds pandas objects with pyarrow-backed strings
