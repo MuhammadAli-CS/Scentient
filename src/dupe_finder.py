@@ -49,12 +49,21 @@ TOKEN_RE = re.compile(r"[a-z0-9]+")
 DUPE_BRANDS = ["lattafa", "armaf", "afnan", "fragrance world", "maison alhambra", "zara", "paris corner"]
 
 class DupeFinder:
-    def __init__(self, data_path=None):
-        if data_path is None:
-            from paths import PERFUMES_CSV
-            data_path = PERFUMES_CSV
-        logging.info(f"Loading fragrance dataset from {data_path}")
-        self.df = pd.read_csv(data_path, sep=';')
+    def __init__(self, data_path=None, df=None):
+        """Load from a ';'-separated CSV, or take an already-loaded catalogue as `df`.
+
+        `df` must have the CSV's column names (Perfume, Brand, Gender, Top, Middle,
+        Base, mainaccord1..5, Rating Value, Rating Count, Year, url). The API passes
+        rows read from Postgres this way.
+        """
+        if df is not None:
+            self.df = df.copy()
+        else:
+            if data_path is None:
+                from paths import PERFUMES_CSV
+                data_path = PERFUMES_CSV
+            logging.info(f"Loading fragrance dataset from {data_path}")
+            self.df = pd.read_csv(data_path, sep=';')
         if 'Rating Value' in self.df.columns:
             self.df['Rating Value'] = pd.to_numeric(
                 self.df['Rating Value'].astype(str).str.replace(',', '.'),

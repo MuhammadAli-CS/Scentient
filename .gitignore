@@ -75,3 +75,10 @@ coverage.xml
 Thumbs.db
 
 LICENSE
+
+# v2 service
+node_modules/
+web/dist/
+web/coverage/
+backend/.env
+loadtest/results/*.html

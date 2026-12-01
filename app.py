@@ -85,17 +85,8 @@ def get_dupe_finder():
 
 @st.cache_resource(show_spinner="Indexing notes and accords…")
 def get_search_index():
-    from sklearn.feature_extraction.text import TfidfVectorizer
-
-    df = load_perfumes()
-
-    def notes(col):
-        return df[col].fillna("").str.lower()
-
-    accords = df[[f"mainaccord{i}" for i in range(1, 6)]].fillna("").astype(str).agg(" ".join, axis=1).str.lower()
-    corpus = notes("Top") + " " + notes("Middle") + " " + notes("Base") + " " + accords + " " + accords
-    vectorizer = TfidfVectorizer(token_pattern=r"(?u)\b[a-z][a-z]+\b", ngram_range=(1, 2), sublinear_tf=True, min_df=2)
-    return vectorizer, vectorizer.fit_transform(corpus)
+    from search_index import SearchIndex
+    return SearchIndex(load_perfumes())
 
 
 @st.cache_data(show_spinner=False, max_entries=500)
@@ -274,10 +265,7 @@ def page_search():
 
     if not query.strip():
         return
-    from sklearn.metrics.pairwise import cosine_similarity
-
-    vectorizer, matrix = get_search_index()
-    sims = cosine_similarity(vectorizer.transform([query.lower()]), matrix).ravel()
+    sims = get_search_index().scores(query)
     view = df.assign(score=sims)
     view = view[(view["score"] > 0) & (view["Rating Count"] >= min_votes)]
     if gender != "Anyone":
