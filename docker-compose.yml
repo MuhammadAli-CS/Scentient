@@ -1,0 +1,55 @@
+# docker compose up --build   ->  web on http://localhost:8080, API on http://localhost:8000/docs
+name: scentient
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: scentient
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-scentient}
+      POSTGRES_DB: scentient
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scentient -d scentient"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # One-off: loads data/fragrantica_cleaned.csv into Postgres if the table is empty, then exits.
+  loader:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    image: scentient-api:local
+    command: ["python", "scripts/load_catalogue.py", "--if-empty"]
+    environment:
+      SCENTIENT_DATABASE_URL: postgresql+psycopg://scentient:${POSTGRES_PASSWORD:-scentient}@db:5432/scentient
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    image: scentient-api:local
+    environment:
+      SCENTIENT_DATABASE_URL: postgresql+psycopg://scentient:${POSTGRES_PASSWORD:-scentient}@db:5432/scentient
+      SCENTIENT_CORS_ORIGINS: '["http://localhost:8080","http://localhost:5173"]'
+      SCENTIENT_CACHE_ENABLED: ${SCENTIENT_CACHE_ENABLED:-true}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+    ports: ["8000:8000"]
+    depends_on:
+      loader: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 60s
+
+  web:
+    build: { context: web }
+    image: scentient-web:local
+    ports: ["8080:80"]
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  pgdata:
