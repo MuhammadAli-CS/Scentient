@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 
 import joblib
 import numpy as np
+from scipy.special import expit
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
@@ -48,9 +49,19 @@ class OdorModel:
         return self.scaler.transform(X)
 
     def transform(self, X):
-        X = X.reindex(columns=self.columns).replace([np.inf, -np.inf], np.nan).fillna(0)
-        X = X.clip(self.lo, self.hi, axis=1)
-        return self.scaler.transform(X)
+        """Align to the training columns, zero non-finite values, clip, and standardize.
+
+        Done in NumPy: the pandas version (label-aligned clip over ~1,400 columns) cost
+        ~230 ms per molecule and dominated prediction latency. Same arithmetic, same result.
+        """
+        arr = X.reindex(columns=self.columns).to_numpy(dtype=np.float64)
+        arr = np.where(np.isfinite(arr), arr, 0.0)
+        if getattr(self, "_bounds", None) is None:
+            lo = self.lo.reindex(self.columns).to_numpy(dtype=np.float64)
+            hi = self.hi.reindex(self.columns).to_numpy(dtype=np.float64)
+            self._bounds = (np.where(np.isnan(lo), -np.inf, lo), np.where(np.isnan(hi), np.inf, hi))
+        arr = np.clip(arr, *self._bounds)
+        return (arr - self.scaler.mean_) / self.scaler.scale_
 
     # -- fitting / prediction -------------------------------------------
     def fit(self, X, Y):
@@ -63,9 +74,23 @@ class OdorModel:
             m.intercepts_ = [c.astype(np.float32) for c in m.intercepts_]
         return self
 
+    def _lr_proba(self, Z):
+        """One-vs-rest logistic regression as one matrix product.
+
+        Same arithmetic as `self.lr.predict_proba` (expit of each binary model's decision
+        function), without a Python loop over 138 estimators. The stacked weights are built
+        on first use, so models pickled before this method existed work unchanged.
+        """
+        if getattr(self, "_lr_stack", None) is None:
+            W = np.vstack([est.coef_.ravel() for est in self.lr.estimators_])
+            b = np.array([est.intercept_[0] for est in self.lr.estimators_])
+            self._lr_stack = (W, b)
+        W, b = self._lr_stack
+        return expit(Z @ W.T + b)
+
     def predict_proba(self, X):
         Z = self.transform(X)
-        p_lr = self.lr.predict_proba(Z)
+        p_lr = self._lr_proba(Z)
         p_mlp = np.mean([m.predict_proba(Z.astype(np.float32)) for m in self.mlps], axis=0)
         return 0.5 * p_lr + 0.5 * p_mlp
 

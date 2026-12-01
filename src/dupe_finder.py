@@ -144,8 +144,15 @@ class DupeFinder:
                     if it in index:
                         rows.append(r)
                         cols.append(index[it])
-            data = np.ones(len(rows), dtype=np.float32)
+            data = np.ones(len(rows), dtype=np.float64)
             return sparse.csr_matrix((data, (rows, cols)), shape=(len(lists), len(index)))
+
+        # Per-perfume attributes the scorer reads on every call, computed once.
+        self._brands = self.df['Brand'].astype(str).str.strip().str.lower().to_numpy()
+        self._clone = np.array([is_clone_house(b) for b in self._brands])
+        self._gender = self.df['Gender'].to_numpy()
+        self._search_keys = self.df['SearchKey'].to_numpy()
+        self._variant_mask = self._is_variant.to_numpy()
 
         self._layers = [matrix(self.df[c], vocab) for c in ['Top', 'Middle', 'Base']]
         all_rows = (self._layers[0] + self._layers[1] + self._layers[2]).sign()
@@ -153,7 +160,7 @@ class DupeFinder:
         self._all_notes = all_rows.tocsc()               # fast column reads (who has note n)
         self._layer_rows = [m.tocsr() for m in self._layers]
         self._layers = [m.tocsc() for m in self._layers]
-        self._weights = np.array([self.rarity_weights.get(n, 1.0) for n in vocab], dtype=np.float32)
+        self._weights = np.array([self.rarity_weights.get(n, 1.0) for n in vocab], dtype=np.float64)
         self._weight_sum = np.asarray(self._all_notes @ self._weights).ravel()
 
         accord_index = {}
@@ -329,19 +336,25 @@ class DupeFinder:
             accord_sim[:] = 0
 
         sim = note_sim * note_weight + accord_sim * accord_weight
-        brands = self.df['Brand'].astype(str).str.strip().str.lower()
         brand_a = str(base['Brand']).strip().lower()
-        same_brand = (brands == brand_a).to_numpy()
-        clone = brands.map(is_clone_house).to_numpy()
+        same_brand = self._brands == brand_a
+        clone = self._clone
         sim = sim * np.where(same_brand, 0.9, np.where(clone, 1.08, 1.0))   # flanker penalty / clone boost
-        sim = sim * np.where((self.df['Gender'] == base['Gender']).to_numpy(), 1.05, 1.0)
+        sim = sim * np.where(self._gender == base['Gender'], 1.05, 1.0)
 
         # Exclude the perfume itself and its own hair mists / lotions.
         sim[idx] = -1
-        own_variant = self._is_variant.to_numpy() & self.df['SearchKey'].str.contains(base['SearchKey'], regex=False).to_numpy()
+        # Only the few hair mists / lotions need a substring check, not the whole catalogue.
+        own_variant = np.zeros(len(self.df), dtype=bool)
+        variants = np.flatnonzero(self._variant_mask)
+        own_variant[variants] = [base['SearchKey'] in self._search_keys[v] for v in variants]
         sim[own_variant] = -1
 
-        order = np.argsort(-sim)[:top_n]
+        # Rank on the rounded percentage with a stable sort, so ties keep catalogue order
+        # (exactly what the original row-by-row loop did).
+        candidates = np.flatnonzero(sim >= 0)
+        pct = np.round(np.minimum(sim[candidates] * 100, 100), 2)
+        order = candidates[np.argsort(-pct, kind="stable")][:top_n]
         order = order[sim[order] > 0]
         rows = self.df.iloc[order]
         return pd.DataFrame({

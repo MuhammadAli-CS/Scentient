@@ -33,7 +33,7 @@ NAMES = [
 
 
 def main() -> None:
-    f = DupeFinder(data_path=str(ROOT / "data" / "fragrantica_cleaned.csv"))
+    f = DupeFinder(data_path=str(ROOT / "data" / "perfumes.csv"))
     bases = [int(np.flatnonzero(f.df.Perfume == n)[0]) for n in NAMES] + list(range(0, len(f.df), 4000))
     t_fast = t_ref = 0.0
     identical = 0

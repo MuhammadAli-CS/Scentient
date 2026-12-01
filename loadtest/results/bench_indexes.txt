@@ -1,4 +1,4 @@
-24,063 perfumes, median of 20 runs
-note contains 'oud'                    index:   3.01 ms   seq scan:  26.99 ms
-house contains 'tom ford'              index:   0.21 ms   seq scan:   9.55 ms
-note 'vanilla', women, rating >= 4     index:   0.38 ms   seq scan:  25.04 ms
+46,888 perfumes, median of 20 runs
+note contains 'oud'                    index:   6.00 ms   seq scan:  53.19 ms
+house contains 'tom ford'              index:   0.23 ms   seq scan:  22.08 ms
+note 'vanilla', women, rating >= 4     index:   0.42 ms   seq scan:  51.56 ms
