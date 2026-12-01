@@ -1,0 +1,147 @@
+name: Deploy to AWS
+
+# Runs after CI passes on main, or by hand. Does nothing until the repository variable
+# AWS_DEPLOY_ROLE_ARN is set (see infra/aws/README.md).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      load_test:
+        description: Run the k6 load test against the public URL after deploying
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write   # GitHub OIDC -> AWS role, no stored keys
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+  STACK: ${{ vars.AWS_STACK_NAME || 'scentient' }}
+
+jobs:
+  deploy:
+    if: >-
+      vars.AWS_DEPLOY_ROLE_ARN != '' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Read stack outputs
+        id: stack
+        run: |
+          aws cloudformation describe-stacks --stack-name "$STACK" \
+            --query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' --output text |
+            while read -r key value; do echo "$key=$value" >> "$GITHUB_OUTPUT"; done
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push the API image
+        id: image
+        env:
+          REPO: ${{ steps.stack.outputs.EcrRepositoryUri }}
+          TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          docker build -f backend/Dockerfile -t "$REPO:$TAG" .
+          docker push "$REPO:$TAG"
+          echo "uri=$REPO:$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Load the catalogue if the database is empty
+        env:
+          SECRET_ARN: ${{ steps.stack.outputs.DatabaseSecretArn }}
+        run: |
+          url=$(aws secretsmanager get-secret-value --secret-id "$SECRET_ARN" --query SecretString --output text)
+          echo "::add-mask::$url"
+          docker run --rm -e SCENTIENT_DATABASE_URL="$url" "${{ steps.image.outputs.uri }}" \
+            python scripts/load_catalogue.py --if-empty
+
+      - name: Render the task definition with the new image
+        run: |
+          aws ecs describe-task-definition --task-definition "${{ steps.stack.outputs.TaskFamily }}" \
+            --query taskDefinition > task-definition.json
+      - id: taskdef
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: task-definition.json
+          container-name: api
+          image: ${{ steps.image.outputs.uri }}
+
+      - name: Roll the ECS service and wait until it is stable
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.taskdef.outputs.task-definition }}
+          cluster: ${{ steps.stack.outputs.ClusterName }}
+          service: ${{ steps.stack.outputs.ServiceName }}
+          desired-count: 1
+          wait-for-service-stability: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build and publish the web app
+        working-directory: web
+        env:
+          VITE_API_URL: /api   # same CloudFront domain; /api/* is routed to the ALB
+          BUCKET: ${{ steps.stack.outputs.WebBucketName }}
+        run: |
+          npm ci
+          npm run build
+          aws s3 sync dist/assets "s3://$BUCKET/assets" --cache-control "public,max-age=31536000,immutable"
+          aws s3 sync dist "s3://$BUCKET" --delete --exclude "assets/*" --cache-control "no-cache"
+          aws cloudfront create-invalidation --distribution-id "${{ steps.stack.outputs.DistributionId }}" --paths "/*"
+
+      - name: Smoke test the public URL
+        env:
+          SITE: ${{ steps.stack.outputs.SiteUrl }}
+        run: |
+          for i in $(seq 1 30); do curl -sf "$SITE/api/health" && break; sleep 5; done
+          curl -sf "$SITE/api/health" | grep -q '"status":"ok"'
+          curl -sf "$SITE/api/search?notes=vanilla" | grep -q '"results"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$SITE/api/predict" \
+            -H 'content-type: application/json' -d '{"smiles":"(("}')" = 422
+          curl -sf "$SITE/predict" | grep -q '<div id="root">'
+          {
+            echo "### Deployed"
+            echo "- Site: $SITE"
+            echo "- API docs: $SITE/api/docs"
+            echo "- Health: \`$(curl -s "$SITE/api/health")\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Load test the public URL (k6, 20 users, 60 s per endpoint)
+        if: inputs.load_test
+        env:
+          SITE: ${{ steps.stack.outputs.SiteUrl }}
+        run: |
+          echo "### Load test against $SITE/api (GitHub-hosted runner, 20 concurrent users)" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          for e in search alternatives predict; do
+            ./loadtest/run.sh "aws_$e" "$e" 20 60s "$SITE/api" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep load test results
+        if: inputs.load_test
+        uses: actions/upload-artifact@v4
+        with:
+          name: aws-load-test
+          path: loadtest/results/aws_*.json

@@ -1,0 +1,5 @@
+run 1: container start -> healthy 17.62 s (app startup 13.16 s)
+run 2: container start -> healthy 16.75 s (app startup 12.46 s)
+run 3: container start -> healthy 17.92 s (app startup 13.42 s)
+run 4: container start -> healthy 18.19 s (app startup 13.57 s)
+run 5: container start -> healthy 15.96 s (app startup 12.01 s)
